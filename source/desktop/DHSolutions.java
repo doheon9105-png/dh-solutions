@@ -23,6 +23,7 @@ public class DHSolutions {
     static int port;
 
     public static void main(String[] args) throws Exception {
+        System.setProperty("java.net.useSystemProxies", "true"); // 업데이트를 받을 때만 인터넷에 나간다
         try {
             home = Path.of(System.getProperty("dh.home", ".")).toAbsolutePath().normalize();
             // 설치판은 제거하거나 업데이트해도 자료가 남도록 따로 저장하고, 휴대용 판은 프로그램 폴더 안에 저장한다
@@ -43,7 +44,8 @@ public class DHSolutions {
             Files.createDirectories(store);
             Path old = Path.of(System.getProperty("user.home"), "Documents", "DH솔루션즈", "설정.properties");
             if (installed && !Files.exists(conf) && Files.exists(old)) Files.copy(old, conf); // 휴대용 판 설정 이어받기
-            core = new Core(store.resolve("startup-db.json"), store.resolve("원우수첩").resolve("원우수첩.xlsx"), rosterSource(conf));
+            core = new Core(store.resolve("startup-db.json"), store.resolve("원우수첩").resolve("원우수첩.xlsx"), rosterSource(conf), data.resolve("업데이트"));
+            core.loadUpdate();
             core.loadRoster();
             server.createContext("/", DHSolutions::handle);
             server.setExecutor(Executors.newFixedThreadPool(8));
@@ -145,7 +147,7 @@ public class DHSolutions {
 
     static void send(HttpExchange x, int code, String type, byte[] b) throws IOException {
         Headers h = x.getResponseHeaders();
-        h.set("Content-Type", type.startsWith("image/") ? type : type + "; charset=utf-8");
+        h.set("Content-Type", type.startsWith("text/") || type.equals("application/json") ? type + "; charset=utf-8" : type);
         h.set("Cache-Control", "no-store");
         h.set("X-Content-Type-Options", "nosniff");
         h.set("X-Frame-Options", "DENY");

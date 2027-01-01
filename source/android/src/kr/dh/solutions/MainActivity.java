@@ -10,7 +10,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 
-/** 화면 파일과 명단을 모두 앱 안에서 꺼내 보여준다. 인터넷 권한이 없다. */
+/** 화면 파일과 명단을 모두 앱 안에서 꺼내 보여준다. 인터넷은 Core가 업데이트를 받을 때만 쓴다. */
 public class MainActivity extends Activity {
     private static final String HOST = "dh.invalid", HOME = "https://" + HOST + "/";
     private static final int PICK = 1;
@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(0xff16325c);
         Path dir = getFilesDir().toPath();
-        core = new Core(null, dir.resolve("roster").resolve("roster.xlsx"), null);
+        core = new Core(null, dir.resolve("roster").resolve("roster.xlsx"), null, dir.resolve("update"));
         web = new WebView(this);
         web.setLayoutParams(new ViewGroup.LayoutParams(-1, -1));
         setContentView(web);
@@ -33,6 +33,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "DHApp");
         web.setWebViewClient(new Client());
         new Thread() { @Override public void run() {
+            core.loadUpdate();
             core.loadRoster();
             runOnUiThread(new Runnable() { @Override public void run() { web.loadUrl(HOME); } });
         } }.start();
@@ -52,7 +53,7 @@ public class MainActivity extends Activity {
             Map<String, String> h = new HashMap<String, String>();
             h.put("Cache-Control", "no-store");
             h.put("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'");
-            return new WebResourceResponse(a.type, a.type.startsWith("image/") ? null : "utf-8", a.code, a.code == 200 ? "OK" : "Not Found", h, new ByteArrayInputStream(a.body));
+            return new WebResourceResponse(a.type, a.type.startsWith("text/") || a.type.equals("application/json") ? "utf-8" : null, a.code, a.code == 200 ? "OK" : "Not Found", h, new ByteArrayInputStream(a.body));
         }
 
         /** 출처 링크는 휴대폰 브라우저로 연다. */

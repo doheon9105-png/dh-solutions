@@ -74,5 +74,15 @@ if(app)document.body.classList.add('app');
 $('#sc').onclick=async()=>{try{const r=await json('/api/shortcut',{method:'POST'});toast(r.error||'바탕화면에 바로가기를 만들었습니다.')}catch{dead()}};
 $('#folder').onclick=()=>fetch('/api/folder',{method:'POST'}).catch(dead);
 setInterval(()=>fetch('/api/ping').catch(()=>{}),20000);
+// 새 버전은 뒤에서 받아 둔다. 첫 화면이면 바로 새로 고치고, 다른 화면이면 단추만 보여 준다
+const PAGE=document.body.dataset.v;
+async function updates(){let u;try{u=await json('/api/update')}catch{return}
+  const v=$('#ver');
+  if(u.version!==PAGE){const go=()=>{sessionStorage.updated=u.version;location.reload()};if(!decodeURIComponent(location.hash.slice(1))&&!dlg.open)return go();
+    v.replaceChildren(el('button',{textContent:`새 버전 ${u.version} 적용하기`,onclick:go}));return}
+  if(u.state==='reinstall'){v.replaceChildren(el('a',{href:'https://github.com/doheon9105-png/dh-solutions',target:'_blank',rel:'noopener noreferrer',textContent:'이번 새 버전은 다시 설치해야 합니다. 내려받기'}));return}
+  v.textContent=`버전 ${PAGE}`+({latest:' · 최신',offline:' · 업데이트 확인 못 함'}[u.state]||'')}
+updates();for(const t of[1500,4000,9000])setTimeout(updates,t);setInterval(updates,20000);
+if(sessionStorage.updated){if(sessionStorage.updated===PAGE)toast(`버전 ${PAGE} 업데이트를 적용했습니다.`);sessionStorage.removeItem('updated')}
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
 (async()=>{try{await fetch('/api/ping');[db,roster]=await Promise.all([json('/startup-db.json'),json('/api/roster')]);route()}catch{main.textContent='자료를 불러오지 못했습니다. 프로그램을 다시 실행해 주세요.'}})();

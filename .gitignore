@@ -5,3 +5,4 @@ password.txt
 *.xlsx
 out/
 dist/
+*.pem
