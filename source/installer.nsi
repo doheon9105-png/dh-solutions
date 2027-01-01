@@ -31,11 +31,19 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-; 실행 중이면 파일을 바꿀 수 없으므로, 이 폴더에서 실행된 프로그램만 끝낸다
+; 실행 중이면 파일을 바꿀 수 없으므로, 이 폴더에서 실행된 프로그램만 끝낸다.
+; 설치 파일은 32비트라 그냥 powershell을 부르면 32비트판이 열려 64비트 javaw의 경로를 못 읽는다. Sysnative로 64비트판을 부른다.
 !macro stop
   System::Call 'kernel32::SetEnvironmentVariable(t "DH_DIR", t "$INSTDIR\")'
-  nsExec::Exec `powershell -NoProfile -NonInteractive -Command "Get-Process javaw -ErrorAction SilentlyContinue | Where-Object { $$_.Path -and $$_.Path.StartsWith($$env:DH_DIR) } | Stop-Process -Force; Start-Sleep -Milliseconds 700"`
-  Pop $0
+  ${Do}
+    nsExec::Exec `"$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "foreach ($$i in 1..12) { $$p = @(Get-CimInstance Win32_Process | Where-Object { $$_.Name -eq 'javaw.exe' -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$env:DH_DIR, [StringComparison]::OrdinalIgnoreCase) }); if ($$p.Count -eq 0) { exit 0 }; $$p | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }; Start-Sleep -Milliseconds 500 }; exit 1"`
+    Pop $0
+    ${If} $0 == "0"
+      ${ExitDo}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "켜져 있는 DH 솔루션즈를 끝내지 못했습니다.$\r$\n창을 닫고 1분쯤 뒤에 다시 시도를 눌러 주세요." /SD IDCANCEL IDRETRY +2
+    Abort "DH 솔루션즈가 켜져 있어 멈췄습니다. 바뀐 파일은 없습니다."
+  ${Loop}
 !macroend
 
 Function launch
