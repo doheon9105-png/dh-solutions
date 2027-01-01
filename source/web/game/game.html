@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>골목 대부 창업기</title>
-<meta name="claude:search" content="대부업 창업 과정을 직접 플레이하는 만화 그림 게임입니다. 마을을 걸어 다니며 교육, 사무실, 등록, 손님 상담, 연체 회수, 세금을 직접 결정하고 자본금이 늘고 주는 것을 봅니다. 결정마다 법령과 금리 근거를 찾아볼 수 있는 옛날 휴대용 게임풍 경영 시뮬레이션입니다.">
+<meta name="claude:search" content="대부업 창업 과정을 직접 플레이하는 3D 마을 게임입니다. 마을을 걸어 다니며 교육, 사무실, 등록, 손님 상담, 연체 회수, 세금을 직접 결정하고 자본금이 늘고 주는 것을 봅니다. 결정마다 법령과 금리 근거를 찾아볼 수 있는 경영 시뮬레이션입니다.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--ink:#2a1f3d;--paper:#fffaf0;--hot:#e4572e;--case:#4b3869;--case2:#35264e;--soft:#efe4d2}
@@ -81,6 +81,15 @@ canvas{display:block;width:100%;height:100%}
 #pb .go{display:block;width:100%;margin:10px 0 0;background:#1f7a4d;color:#fff}#pb .go.bad{background:#b8301a}#pb .law{font-size:13px}
 .tl{list-style:none;margin:8px 0;padding:0 0 0 8px}.tl li{position:relative;padding:3px 0 11px 20px;border-left:3px solid #cbbfdc}.tl li:last-child{border-color:transparent}.tl li::before{content:"";position:absolute;left:-9px;top:6px;width:11px;height:11px;border:2px solid #1d1630;border-radius:50%;background:#fffdf7}.tl .done::before{background:#1f8a80}.tl .now::before{background:#e4572e;box-shadow:0 0 0 4px rgba(228,87,46,.25)}.tl .past::before{background:#ffc94d}.tl small{display:block}
 #pb{word-break:keep-all;overflow-wrap:anywhere}#pb h3{font-size:15px;margin:14px 0 2px}#pb .lot b{display:block}#pb .lot small{display:block;margin-top:2px}
+#hd{position:absolute;inset:0;pointer-events:none;font-size:13px;color:#fff;line-height:1.25}#hd[hidden]{display:none}#hd button{pointer-events:auto}
+#who{position:absolute;left:5px;top:5px;display:flex;gap:6px;align-items:center}#who canvas{width:42px;height:42px;border-radius:50%;border:2px solid #ffe9b8;background:#8fb6c8;box-shadow:0 2px 5px rgba(0,0,0,.45)}
+.hb{position:relative;width:132px;height:18px;margin:2px 0;border-radius:9px;background:rgba(20,18,30,.72);overflow:hidden;border:1px solid rgba(255,255,255,.45)}.hb i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#63c58a,#2f8f5b)}.hb.ca i{background:linear-gradient(#e9b44a,#b9781e)}.hb span{position:relative;display:block;text-align:center;font-size:12px;line-height:16px;font-weight:800;text-shadow:0 1px 2px #000;white-space:nowrap}
+#qs{position:absolute;left:5px;top:54px;width:min(46%,210px);background:rgba(20,18,30,.66);border-radius:6px;padding:4px;border-left:3px solid #ffcf3f}#qs h3{margin:0 4px 2px;font-size:12px;color:#ffcf3f}#qs button{display:block;width:100%;text-align:left;border:0;border-top:1px solid rgba(255,255,255,.14);background:none;color:#fff;font-size:12.5px;font-weight:700;padding:5px 4px;line-height:1.3;word-break:keep-all}#qs button:disabled{cursor:default;opacity:.85}#qs em{display:block;font-style:normal;font-weight:500;color:#9fe0c0;font-size:11.5px}#qs button:not(:disabled):active{background:rgba(255,255,255,.15)}
+#rt{position:absolute;right:5px;top:5px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}#mm{padding:0;border:2px solid #ffe9b8;border-radius:8px;overflow:hidden;width:96px;height:72px;background:#86b562;box-shadow:0 2px 5px rgba(0,0,0,.45)}#mm canvas{width:100%;height:100%}
+#ic{display:flex;flex-direction:column;gap:5px}#ic button{width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,233,184,.9);background:rgba(28,24,40,.78);color:#fff;padding:0;line-height:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}#ic b{font-size:16px;line-height:1}#ic small{font-size:11px;font-weight:800}
+#pb .bigmap{width:100%;height:auto;border:2px solid var(--ink);border-radius:6px;display:block}.places{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.places .btn{flex:1 1 130px;margin:0}
+@media(max-width:600px){#qs{top:auto;bottom:5px;width:60%}#qs em{display:inline;margin-left:5px}}
+@media(hover:hover) and (pointer:fine){#mm{width:150px;height:112px}#who canvas{width:54px;height:54px}.hb{width:180px;height:22px}.hb span{font-size:14px;line-height:20px}#qs{top:70px;width:250px}#qs button{font-size:15px}#qs em{font-size:13px}#qs h3{font-size:14px}#ic button{width:52px;height:52px}#ic small{font-size:13px}}
 </style>
 </head>
 <body>

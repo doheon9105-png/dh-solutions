@@ -1,6 +1,6 @@
 # DH 솔루션즈
 
-대부업 창업 DB, 창업 게임 「골목 대부 창업기」, 명단 검색을 담은 프로그램입니다. 버전 1.4.0
+대부업 창업 DB, 창업 게임 「골목 대부 창업기」, 명단 검색을 담은 프로그램입니다. 버전 1.5.0
 
 ## 내려받기
 
@@ -25,6 +25,6 @@ DB의 법령과 금액은 2027-01-01 기준 참고 자료이며 법률 자문이
 
 SHA-256
 ```
-900c261d3c0bf976658e41d20d84caff53be54993f294b992be42c2339b1fdc1  DH-Solutions-PC-Setup.exe
-ef58635ec56e2e5093f3f47887ebee6addcd627567a9c6acab74785df9700ea1  DH-Solutions.apk
+a169050e55a4fa17a2853b9930e59f07a9bf3f8adbda8f6243b4c5ec3cf3c0c4  DH-Solutions-PC-Setup.exe
+4fedacd9b99453739e779e4b1a2ccdf76c7c40f0bd56703190608b2dcafa8971  DH-Solutions.apk
 ```
