@@ -1,0 +1,7 @@
+keys/
+signing/
+*.p12
+password.txt
+*.xlsx
+out/
+dist/
