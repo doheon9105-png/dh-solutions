@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>골목 대부 창업기</title>
-<meta name="claude:search" content="대부업 창업 과정을 직접 플레이하는 도트 그림 게임입니다. 마을을 걸어 다니며 교육, 사무실, 등록, 손님 상담, 연체 회수, 세금을 직접 결정하고 자본금이 늘고 주는 것을 봅니다. 결정마다 법령과 금리 근거를 찾아볼 수 있는 옛날 휴대용 게임풍 경영 시뮬레이션입니다.">
+<meta name="claude:search" content="대부업 창업 과정을 직접 플레이하는 만화 그림 게임입니다. 마을을 걸어 다니며 교육, 사무실, 등록, 손님 상담, 연체 회수, 세금을 직접 결정하고 자본금이 늘고 주는 것을 봅니다. 결정마다 법령과 금리 근거를 찾아볼 수 있는 옛날 휴대용 게임풍 경영 시뮬레이션입니다.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{--ink:#2a1f3d;--paper:#fffaf0;--hot:#e4572e;--case:#4b3869;--case2:#35264e;--soft:#efe4d2}
@@ -17,7 +17,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 #top{width:100%;height:52px;flex:none;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:0 12px 0 116px;color:#fff;white-space:nowrap;font-variant-numeric:tabular-nums}
 #date{font-size:13px;opacity:.9}#cash{font-size:17px;font-weight:800;color:#ffe08a}
 #screen{position:relative;flex:none;width:min(100%,calc((100dvh - 52px - 34px - 190px)*240/208));aspect-ratio:240/208;background:#000;overflow:hidden;border-block:4px solid var(--ink)}
-canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+canvas{display:block;width:100%;height:100%}
 #goal{flex:none;width:100%;min-height:34px;padding:6px 12px;color:#fff;font-size:13px;line-height:1.4;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ui{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;gap:4px;padding:5px;pointer-events:none}
 #ui>*{pointer-events:auto}
@@ -33,7 +33,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 .step b{text-align:center;font-size:19px}.step button{height:44px;border:2px solid var(--ink);border-radius:5px;background:var(--soft);font-size:20px}
 .step .ok{grid-column:1/3;background:var(--hot);color:#fff;font-size:16px}.step .no{font-size:14px;padding:0}
 .step p{grid-column:1/4;margin:0;font-size:13px;white-space:pre-line}
-.info{position:absolute;left:6px;top:6px;padding:6px 10px;width:56%;font-size:13px;line-height:1.45}
+.info{position:absolute;left:0;right:0;top:0;padding:5px 12px;border-width:0 0 3px;border-radius:0;font-size:13px;line-height:1.45}
 .info b{font-size:14px}.bar{height:7px;background:#d8cbb6;border:1px solid var(--ink);margin:3px 0}.bar i{display:block;height:100%;background:#3d9a5f}
 #low{width:100%;flex:none}#low:not(:empty){padding:4px 6px 0}#low .info{position:static;width:100%}#goal:has(+#low:not(:empty)){display:none}
 @media(max-width:640px){.opts button{padding:5px 8px 5px 22px;min-height:34px}.opts button.on::before{top:7px}.msg{min-height:58px;padding:7px 11px}}
@@ -69,6 +69,16 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 #ab button{box-shadow:inset 0 3px 2px rgba(255,255,255,.45),inset 0 -5px 6px rgba(0,0,0,.25),0 4px 0 #1b1329}
 #screen{box-shadow:0 6px 14px rgba(20,10,35,.45)}
 .box{box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px #b9a6d6,0 3px 0 rgba(30,18,45,.55)}
+.box{border-color:#1d1630;border-radius:8px;box-shadow:0 3px 0 rgba(20,12,35,.55)}
+.msg{position:relative;overflow:visible;border-width:3px;background:#fffdf7;padding-top:13px}.msg>span{display:block;max-height:9.5em;overflow:auto}
+.who{position:absolute;left:12px;top:-17px;padding:1px 16px;background:var(--hot);color:#fff;border:3px solid #1d1630;transform:skewX(-10deg);line-height:1.4}
+.opts button.on{background:#1d1630;color:#fff}.opts button.on small{color:#e6dcf5}.opts button.on.ref{color:#ffe08a}.opts .tip{color:#0f6b62}
+.meter{position:sticky;top:-14px;z-index:1;background:#e3f4ea;border:3px solid #1d1630;border-radius:8px;padding:8px 12px;margin-bottom:8px}.meter.bad{background:#ffe1d6}
+.meter b{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}.meter .stamp{float:right;border:3px solid #1f7a4d;color:#1f7a4d;padding:0 8px;border-radius:6px;font-weight:800;transform:rotate(-4deg)}.meter.bad .stamp{border-color:#b8301a;color:#b8301a}
+#pb .meter p{margin:3px 0;font-size:13px}.gauge{position:relative;height:12px;border:2px solid #1d1630;border-radius:6px;margin:7px 0;background:linear-gradient(90deg,#58b57f 50%,#e4572e 50%)}.gauge i{position:absolute;top:-6px;width:6px;height:20px;margin-left:-3px;background:#1d1630;border:1px solid #fff}
+#pb .more p{margin:3px 0;font-size:13px}#pb .sugs p{margin:6px 0 2px}.sug{display:block;width:100%;text-align:left;border:3px solid #1f8a80;border-radius:8px;background:#e6f6f4;padding:7px 12px;margin:5px 0;min-height:44px}.sug b{display:block}
+.warn{color:#a82a14}.term{display:grid;grid-template-columns:1fr 46px minmax(108px,auto) 46px;gap:6px;align-items:center;padding:4px 0}.term b{text-align:center;font-size:14px}.term button{height:44px;border:2px solid #1d1630;border-radius:8px;background:var(--soft);font-size:20px}
+#pb .go{display:block;width:100%;margin:10px 0 0;background:#1f7a4d;color:#fff}#pb .go.bad{background:#b8301a}#pb .law{font-size:13px}
 </style>
 </head>
 <body>
