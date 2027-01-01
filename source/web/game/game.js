@@ -12,7 +12,7 @@ let rnd=Math.random;const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1)),pick=a=>a[Math.f
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 let DB;
 try{DB=await (await fetch('startup-db.json')).json()}catch(e){uiBox.append(el('div',{className:'box msg',textContent:'DB 파일(startup-db.json)을 읽지 못했습니다. 프로그램을 다시 열어 주세요.'}));return}
-const R=DB.rules,MK=R.market,IT=Object.fromEntries(DB.items.map(i=>[i.id,i])),CAP=R.rate.maxAnnual,MIN=R.capital.personLender;
+const R=DB.rules,MK=R.market,IT=Object.fromEntries(DB.items.map(i=>[i.id,i])),CAP=R.rate.maxAnnual,MIN=R.capital.personLender,RL=R.real;
 
 // ── 소리
 let ac,mute=false;try{mute=localStorage.getItem(SOUND)==='1'}catch(e){}
@@ -31,9 +31,9 @@ const newState=cap=>({v:1,day:0,x:5,y:7,dir:'down',cash:cap,invested:cap,start:c
 const book=(k,v)=>{const y=date().getUTCFullYear(),b=S.books[y]=S.books[y]||{};b[k]=(b[k]||0)+v};
 const spend=(k,v,why)=>{S.cash-=v;book(k,v);if(why)log(`${why} ${won(v)} 지출`)};
 const log=t=>{S.log.push({d:S.day,t});if(S.log.length>400)S.log.shift()};
-const houseNet=l=>Math.max(0,(l.coll?l.coll.value*.8-l.coll.senior:0));
+const houseNet=l=>Math.max(0,(l.coll?l.coll.value*RL.auctionRatio-l.coll.senior:0));
 const live=l=>!['done','bad'].includes(l.st);
-const worthOf=l=>!live(l)?0:l.st==='rehab'?l.bal*.35:l.miss>=3||l.st==='court'?(l.coll&&!l.collBad?Math.min(l.bal,houseNet(l)):l.bal*.5):l.bal;
+const worthOf=l=>!live(l)?0:l.st==='rehab'?l.bal*.9:l.st==='garn'?l.bal*.7:l.miss>=3||l.st==='court'?(l.coll&&!l.collBad?Math.min(l.bal,houseNet(l)):l.bal*.5):l.bal;
 const deposits=()=>(S.office?S.office.dep:0)+(S.bond==='cash'?R.bond.sido:0);
 const worth=()=>S.cash+deposits()+S.loans.reduce((a,l)=>a+worthOf(l),0)-S.debt;
 const open=()=>S.reg!=null&&S.biz;
@@ -78,11 +78,11 @@ const dbPanel=()=>panel('대부업 창업 DB',b=>{
   out.replaceChildren(el('p',{},el('small',{textContent:`${r.length}건 · 기준일 ${DB.asOf}`})),...r.slice(0,80).map(i=>{const x=el('button',{className:'it'},i.title,el('br'),el('small',{textContent:i.category+(i.stage?' · '+i.stage:'')}));x.onclick=()=>{const back=el('button',{className:'btn',textContent:'목록으로'});back.onclick=()=>{b.replaceChildren(q,s,out);list()};b.replaceChildren(back,itemView(i));b.scrollTop=0};return x}))};
  q.oninput=()=>{s.value='';list()};s.onchange=()=>{q.value='';list()};b.append(q,s,out);list()});
 const row=(a,b)=>el('div',{className:'row'},el('span',{textContent:a}),el('b',{textContent:b}));
-const ST={ok:'정상',late:'연체',court:'법원 절차',rehab:'개인회생',done:'완납',bad:'손실 처리'};
+const ST={ok:'정상',late:'연체',court:'법원 절차',garn:'급여 압류 중',rehab:'개인회생',done:'완납',bad:'손실 처리'};
 const stName=l=>ST[l.st]+(l.st==='late'?` ${l.miss}개월째`:'');
 const ledger=()=>panel('장부',b=>{
  b.append(el('h2',{textContent:'내 돈'}),row('현금',won(S.cash)),row('맡긴 보증금',won(deposits())),row('빌려준 돈의 평가액',won(S.loans.reduce((a,l)=>a+worthOf(l),0))),row('빌린 돈',won(S.debt)),row('순자산',won(worth())),row('지금까지 넣은 돈',won(S.invested)),row('생활비로 꺼낸 돈',won(S.taken)));
- b.append(el('small',{textContent:'순자산은 현금 + 보증금 + 대출잔액 − 차입금입니다. 3개월 이상 연체는 절반, 개인회생은 35%로 낮춰 잡은 게임의 단순 계산입니다.'}));
+ b.append(el('small',{textContent:'순자산은 현금 + 보증금 + 대출잔액 − 차입금입니다. 3개월 이상 연체는 절반으로 낮춰 잡은 게임의 단순 계산입니다.'}));
  if(S.hist.length>1){const mx=Math.max(...S.hist.map(h=>h.nw));b.append(el('h2',{textContent:'월별 순자산'}));const c=el('div',{className:'chart'});for(const h of S.hist.slice(-36)){const i=el('i',{title:`${h.ym} ${won(h.nw)}`,className:h.nw<MIN?'low':''});i.style.height=Math.max(2,h.nw/mx*100)+'%';c.append(i)}b.append(c,el('small',{textContent:`${S.hist.slice(-36)[0].ym}부터 ${S.hist.at(-1).ym}까지. 주황색은 1억원에 못 미친 달입니다.`}))}
  b.append(el('h2',{textContent:'연도별 손익'}));for(const [y,k] of Object.entries(S.books)){b.append(row(y+'년 이자·수수료',won((k.int||0)+(k.fee||0))));for(const [n,t] of [['setup','등록 준비비'],['rent','월세·통신비'],['ad','광고비'],['court','법원 비용'],['interest','차입 이자'],['tax','세금'],['fine','과태료'],['refund','이자 반환'],['bad','떼인 돈']])if(k[n])b.append(row('　'+t,'−'+won(k[n])))}
  b.append(el('h2',{textContent:`손님 장부 (${S.loans.filter(live).length}건 진행 중)`}));if(!S.loans.length)b.append(el('p',{textContent:'아직 빌려준 돈이 없습니다.'}));
@@ -108,52 +108,107 @@ const solid=(x,y)=>'TB~S'.includes(map[y]?.[x]??'T')||NPC.some(n=>n.x===x&&n.y==
 // ── 그림
 const q=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x*SC),Math.round(y*SC),Math.round(w*SC),Math.round(h*SC))};
 const txt=(c,t,x,y,s,col,al='center')=>{c.font=`800 ${s*SC}px "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif`;c.textAlign=al;c.textBaseline='middle';c.fillStyle=col;c.fillText(t,x*SC,y*SC)};
-function tile(c,t,x,y,px,py){const G='#8fc16b';
- if(t==='p'){q(c,px,py,16,16,'#e6cfa0');if((x+y)%3===0){q(c,px+3,py+5,2,1,'#cdb07c');q(c,px+11,py+11,2,1,'#cdb07c')}return}
- q(c,px,py,16,16,G);if((x*5+y*3)%4===0){q(c,px+4,py+6,1,3,'#74a955');q(c,px+6,py+7,1,2,'#74a955')}
- if(t==='f'){for(const [a,b,k] of [[3,4,'#fff3c9'],[10,9,'#f2a0a8']]){q(c,px+a+1,py+b,1,3,k);q(c,px+a,py+b+1,3,1,k);q(c,px+a+1,py+b+1,1,1,'#e4a02e')}}
- if(t==='T'){q(c,px+6,py+10,4,6,'#6b4a33');q(c,px+1,py+1,14,10,'#2f6b4a');q(c,px+3,py-1,10,3,'#2f6b4a');q(c,px+3,py+1,7,4,'#4a8c5c');q(c,px+1,py+9,14,2,'#235238')}
- if(t==='w'){q(c,px,py,16,16,'#6aa558');for(const [a,b] of [[1,3],[6,6],[11,2],[3,10],[9,11]]){q(c,px+a,py+b+2,1,3,'#3d7a45');q(c,px+a+1,py+b,1,5,'#3d7a45');q(c,px+a+2,py+b+1,1,4,'#2c6138');q(c,px+a+3,py+b+3,1,2,'#3d7a45')}}
- if(t==='~'){q(c,px,py,16,16,'#4f9ec4');q(c,px+2,py+4,6,1,'#a9dcea');q(c,px+8,py+11,5,1,'#a9dcea')}
- if(t==='S'){q(c,px+7,py+9,2,6,'#6b4a33');q(c,px+1,py+2,14,8,'#8a5d3b');q(c,px+2,py+3,12,6,'#f2dfb3');q(c,px+4,py+5,8,1,'#8a5d3b')}}
-const shade=(h,k)=>'#'+[1,3,5].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(h.slice(i,i+2),16)*k))).toString(16).padStart(2,'0')).join('');
-function house(c,n,b,ox,oy){const x=b.x*T-ox,y=b.y*T-oy,w=b.w*T,d=(b.w>>1)*T;q(c,x+3,y+62,w,3,'#6b9a52');
- q(c,x+2,y+26,w-4,38,'#f5ead2');q(c,x+2,y+56,w-4,8,'#d9c6a1');q(c,x+w-6,y+26,4,38,'#dccba9');
- q(c,x,y+8,w,20,b.c);q(c,x+3,y+4,w-6,5,shade(b.c,1.18));q(c,x,y+25,w,3,shade(b.c,.7));for(let i=6;i<w-4;i+=8)q(c,x+i,y+10,1,14,shade(b.c,.86));
- q(c,x+d,y+42,16,22,'#4a3324');q(c,x+d+1,y+43,14,21,'#8a5d3b');q(c,x+d+2,y+45,12,7,'#bfe3ec');q(c,x+d+11,y+55,2,2,'#ffd24a');
- for(const a of [8,w-22])if(Math.abs(a+7-(d+8))>14){q(c,x+a,y+38,14,12,'#4a3324');q(c,x+a+1,y+39,12,10,'#9fd4e6');q(c,x+a+6,y+39,1,10,'#4a3324');q(c,x+a+2,y+40,3,4,'#e6f8fb')}
- const sw=n.length*9+8;q(c,x+w/2-sw/2,y+27,sw,12,'#2a1f3d');q(c,x+w/2-sw/2+1,y+28,sw-2,10,'#fffaf0');txt(c,n,x+w/2,y+33.4,8,'#2a1f3d')}
-const ground=document.createElement('canvas');ground.width=MW*T*SC;ground.height=MH*T*SC;{const c=ground.getContext('2d');for(let y=0;y<MH;y++)for(let x=0;x<MW;x++)tile(c,map[y][x],x,y,x*T,y*T);for(const [n,b] of Object.entries(B))house(c,n,b,0,0)}
-function person(c,x,y,dir,step,k){const sk=k.skin||'#f3c9a0',o='#2a1f3d',s=k.s,h=k.h,l=step===1?1:0,r=step===2?1:0;y-=3;q(c,x+3,y+17,10,2,'rgba(30,40,30,.28)');
- q(c,x+5,y+14-l,2,4,o);q(c,x+9,y+14-r,2,4,o);q(c,x+3,y+9,10,6,o);q(c,x+4,y+9,8,5,s);q(c,x+4,y+12,8,2,shade(s,.8));q(c,x+3,y+10+l,1,3,sk);q(c,x+12,y+10+r,1,3,sk);
- q(c,x+3,y+1,10,9,o);q(c,x+4,y+2,8,7,sk);q(c,x+4,y+1,8,3,h);q(c,x+3,y+2,1,4,h);q(c,x+12,y+2,1,4,h);if(k.hair){q(c,x+3,y+3,1,7,h);q(c,x+12,y+3,1,7,h)}
- if(dir==='up'){q(c,x+4,y+2,8,6,h)}else if(dir==='down'){q(c,x+5,y+5,2,2,o);q(c,x+9,y+5,2,2,o);if(k.gl)q(c,x+4,y+5,8,k.gl===2?2:1,o)}else{const a=dir==='left'?5:10;q(c,x+a,y+5,1,2,o);q(c,dir==='left'?x+9:x+4,y+2,3,5,h)}}
-function bust(c,x,y,s,k){const r=(a,b,w,h,col)=>q(c,x+a*s,y+b*s,w*s,h*s,col),o='#2a1f3d',sk=k.skin||'#f3c9a0';
- r(1,18,22,8,o);r(2,18,20,8,k.s);r(2,18,3,8,shade(k.s,.8));r(19,18,3,8,shade(k.s,.8));r(9,15,6,5,shade(sk,.85));r(9,18,6,2,'#fff');
- if(k.hair){r(3,4,18,15,o);r(4,4,16,14,k.h)}r(5,3,14,14,o);r(6,4,12,12,sk);r(16,6,2,9,shade(sk,.9));r(5,2,14,4,k.h);r(4,3,2,6,k.h);r(18,3,2,6,k.h);r(7,2,6,1,shade(k.h,1.4));
- r(8,9,2,3,o);r(14,9,2,3,o);r(8,9,1,1,'#fff');r(14,9,1,1,'#fff');r(7,7,4,1,k.h);r(13,7,4,1,k.h);r(10,13,4,1,k.mood==='bad'?o:'#b5483f');if(k.mood==='good')r(9,12,1,1,'#b5483f'),r(14,12,1,1,'#b5483f');
- if(k.gl){r(7,9,4,1,o);r(13,9,4,1,o);r(11,9,2,1,o);if(k.gl===2){r(7,9,4,3,o);r(13,9,4,3,o)}}if(k.old){r(7,12,1,1,shade(sk,.75));r(16,12,1,1,shade(sk,.75))}}
-const LOOKS=()=>({h:pick(['#2b2230','#4a3324','#6b4a33','#1d1a22']),s:pick(['#c95d7b','#40608a','#3f7d78','#c9772f','#7a5a9e','#6d8a3c']),hair:chance(.5)?1:0,gl:chance(.25)?1:0,skin:pick(['#f3c9a0','#e8b78c','#f8d6b3'])});
+// 입체 그림: 빛은 왼쪽 위에서 온다. 한 번 그린 뒤 절반 해상도로 줄여 저장해 옛날 게임의 입체 그림처럼 보이게 한다.
+const shade=(h,k)=>'#'+[1,3,5].map(i=>Math.max(0,Math.min(255,Math.round(parseInt(h.slice(i,i+2),16)*k+(k>1?(k-1)*40:0)))).toString(16).padStart(2,'0')).join('');
+const lin=(c,a,b,d,e,...s)=>{const r=c.createLinearGradient(a,b,d,e);s.forEach((x,i)=>r.addColorStop(i/(s.length-1),x));return r};
+const poly=(c,f,...p)=>{c.fillStyle=f;c.beginPath();for(let i=0;i<p.length;i+=2)i?c.lineTo(p[i],p[i+1]):c.moveTo(p[i],p[i+1]);c.closePath();c.fill()};
+const rr=(c,f,x,y,w,h,r)=>{c.fillStyle=f;c.beginPath();c.roundRect(x,y,w,h,r);c.fill()};
+const oval=(c,f,x,y,a,b)=>{c.fillStyle=f;c.beginPath();c.ellipse(x,y,a,b,0,0,7);c.fill()};
+function ball(c,x,y,a,b,col){c.save();c.translate(x,y);c.scale(a,b);const r=c.createRadialGradient(-.38,-.45,.05,-.1,-.1,1.25);r.addColorStop(0,shade(col,1.35));r.addColorStop(.35,shade(col,1.05));r.addColorStop(.7,shade(col,.82));r.addColorStop(1,shade(col,.5));c.fillStyle=r;c.beginPath();c.arc(0,0,1,0,7);c.fill();c.restore()}
+const tube=(c,x,y,w,h,r,col)=>rr(c,lin(c,x,0,x+w,0,shade(col,1.2),col,shade(col,.6)),x,y,w,h,r);
+const SP=new Map();
+function sprite(id,w,h,draw){let s=SP.get(id);if(s)return s;const a=document.createElement('canvas');a.width=w*SC;a.height=h*SC;const c=a.getContext('2d');c.scale(SC,SC);draw(c);s=document.createElement('canvas');s.width=Math.ceil(w*SC/2);s.height=Math.ceil(h*SC/2);const d=s.getContext('2d');d.imageSmoothingQuality='high';d.drawImage(a,0,0,s.width,s.height);s.W=w;s.H=h;if(SP.size>300)SP.clear();SP.set(id,s);return s}
+const put=(c,s,x,y)=>{c.imageSmoothingEnabled=false;c.drawImage(s,Math.round(x*SC),Math.round(y*SC),s.width*2,s.height*2)};
+function tile(c,t,x,y,px,py){const at=(a,b)=>map[y+b]?.[x+a],road=v=>v==='p';
+ if(t==='p'){q(c,px,py,16,16,(x+y)%2?'#e8d3a6':'#e4cd9d');for(const [a,b] of [[3,5],[11,11],[7,2]])if((x*a+y*b)%3===0){q(c,px+a,py+b,2,1.3,'#f7e9c6');q(c,px+a+.3,py+b+1.3,2,.7,'#b99b66')}
+  if(!road(at(0,-1))){q(c,px,py,16,2,'#a98b58');q(c,px,py+2,16,1,'#c9ad78')}if(!road(at(-1,0))){q(c,px,py,1.6,16,'#b4965f')}if(!road(at(0,1)))q(c,px,py+15,16,1,'#fbeecb');if(!road(at(1,0)))q(c,px+15,py,1,16,'#f7e6bd');return}
+ q(c,px,py,16,16,(x+y)%2?'#8cc069':'#87bb64');if((x*5+y*3)%4===0)for(const a of [4,7]){q(c,px+a+.7,py+9,2,.7,'#6a9c4c');q(c,px+a,py+6,1,3.4,'#a9d685');q(c,px+a+1,py+6.6,.7,2.8,'#5f9146')}
+ if(t==='f')for(const [a,b,k] of [[4,5,'#fff3c9'],[11,10,'#f2a0a8']]){q(c,px+a-1,py+b+2.6,5,1,'#6a9c4c');q(c,px+a+1,py+b,1,3,k);q(c,px+a,py+b+1,3,1,k);q(c,px+a+.3,py+b+2,2.4,.7,shade(k,.75));q(c,px+a+1,py+b+1,1,1,'#e4a02e')}
+ if(t==='w'){q(c,px,py,16,16,(x+y)%2?'#5f9a4e':'#5a944a');for(const [a,b] of [[0,2],[6,5],[11,1],[3,9],[9,10]]){q(c,px+a-.3,py+b+5,5,1,'#3f7439');q(c,px+a,py+b+1.6,1,3.6,'#7fc063');q(c,px+a+1.3,py+b-.6,1,5.8,'#a4dd80');q(c,px+a+2.3,py+b,1,5.2,'#3f8044');q(c,px+a+3.5,py+b+2,1,3.2,'#2f6a3b')}}
+ if(t==='~'){const s=c;s.fillStyle=lin(s,0,py*SC,0,(py+16)*SC,at(0,-1)==='~'?'#55aacd':'#2f7ba3',at(0,-1)==='~'?'#6fc0dc':'#55aacd');s.fillRect(px*SC,py*SC,16*SC,16*SC);if(at(0,-1)!=='~'){q(c,px,py,16,2.4,'#8a6f48');q(c,px,py+2.4,16,1.2,'#1f5d80')}if(at(-1,0)!=='~')q(c,px,py,2,16,'#7a613f');q(c,px+4,py+6,6,1,'#d5f2f8');q(c,px+8,py+12,5,.8,'#b4e2ee')}}
+const tree=()=>sprite('tree',24,32,c=>{oval(c,'rgba(25,50,25,.33)',14,27,10,4);tube(c,9,18,5,9.5,1.5,'#7a5338');ball(c,11.5,17.5,9,6.5,'#2f6f4b');ball(c,11.3,11.5,7.6,6,'#3a8156');ball(c,11,6,5.4,4.8,'#4d9a67')});
+const post=()=>sprite('post',20,20,c=>{oval(c,'rgba(25,50,25,.35)',11,17.5,7,2);tube(c,8.5,9,2.5,8.5,.5,'#7a5338');rr(c,'#5f3f28',3.4,3.6,15,8,1);rr(c,lin(c,0,2,0,10,'#fdeec6','#e3c68c'),2,2,15,8,1);for(const y of [4.5,7])rr(c,'#9a7046',4.5,y,10,1,0)});
+function houseArt(n,b){const w=b.w*T,d=(b.w>>1)*T,f=w-9,k=b.c;return sprite('h'+n,w+18,92,c=>{c.translate(3,18);
+ poly(c,'rgba(30,45,25,.3)',6,62,w,50,w+14,58,f+17,71,14,71);
+ poly(c,lin(c,f,0,w,0,'#c9b48b','#a58e67'),f+2,24,w,16,w,56,f+2,64);// 옆벽
+ rr(c,lin(c,0,26,0,64,'#fff8e6','#eddcb6'),2,24,f,40,0);rr(c,lin(c,0,30,0,40,'rgba(70,45,30,.5)','rgba(70,45,30,0)'),2,30,f,10,0);
+ rr(c,lin(c,0,57,0,64,'#b9a27c','#93805f'),2,58,f,6,0);poly(c,'#7f6d50',f+2,58,w,50,w,56,f+2,64);rr(c,'rgba(255,255,255,.55)',2,57.3,f,.8,0);
+ poly(c,'#8fb9c6',f+4,39,w-1.5,35.6,w-1.5,44,f+4,48);poly(c,'rgba(255,255,255,.4)',f+4,39,w-1.5,35.6,w-1.5,37.6,f+4,41.5);
+ // 지붕: 앞면, 옆면
+ const A=[-2,30],B2=[f+6,30],C=[f-7,-8],D2=[10,-8],E=[w+4,20];
+ poly(c,lin(c,f-7,0,w+4,0,shade(k,.72),shade(k,.45)),...B2,...E,...C);poly(c,lin(c,0,-8,0,30,shade(k,1.4),k,shade(k,.84)),...A,...B2,...C,...D2);
+ for(let i=1;i<7;i++){const t=i/7,y=-8+38*t,x0=10-12*t,x1=f-7+13*t;poly(c,'rgba(20,10,30,.24)',x0,y,x1,y,x1,y+1,x0,y+1);poly(c,'rgba(255,255,255,.22)',x0,y+1,x1,y+1,x1,y+1.7,x0,y+1.7);poly(c,'rgba(10,5,20,.25)',x1,y,f-7+(w+11-f)*t,-8+28*t,f-7+(w+11-f)*t,-7+28*t,x1,y+1);
+  for(let x=x0+((i%2)*4)+4;x<x1-1;x+=8)rr(c,'rgba(20,10,30,.16)',x,y-4.4,.8,4.4,0)}
+ poly(c,shade(k,1.5),9,-9.5,f-6,-9.5,f-6,-7.4,9,-7.4);c.strokeStyle=shade(k,1.25);c.lineWidth=1.4;c.beginPath();c.moveTo(...C);c.lineTo(...B2);c.stroke();
+ rr(c,lin(c,0,30,0,33.5,shade(k,.75),shade(k,.45)),-2,30,f+8,3.5,0);poly(c,shade(k,.36),f+6,30,w+4,20,w+4,23,f+6,33.5);
+ tube(c,f-20,-13,7,12,0,'#b8664c');rr(c,'#8f4a38',f-21,-14,9,2.5,.5);oval(c,'#3a2420',f-16.5,-13.4,2.8,.8);
+ // 창과 문
+ for(const x of b.w===6?[7,28,f-17]:[7,f-17]){rr(c,'#5a4030',x,39,15,13,.6);rr(c,lin(c,x,40,x+13,51,'#d9f4fa','#8cc8dd','#5b9bb8'),x+1.2,40.2,12.6,10.6,0);poly(c,'rgba(255,255,255,.6)',x+3,40.2,x+6.5,40.2,x+3.5,50.8,x+1.2,50.8,x+1.2,46);rr(c,'#5a4030',x+6.9,40,1.2,11,0);rr(c,'rgba(40,25,20,.4)',x+1.2,40.2,12.6,1.5,0);rr(c,'#fffaf0',x-1,51.5,17,2,.4);rr(c,'rgba(70,45,30,.35)',x-1,53.5,17,1.6,0)}
+ rr(c,'#4a3022',d,42,16,22,1);rr(c,lin(c,d,0,d+16,0,'#b67b4f','#8a5636','#6b4029'),d+1.8,43.8,12.6,20.2,.6);rr(c,lin(c,d,45,d+12,54,'#dff6fb','#7fbdd3'),d+4,46,8,7,.5);rr(c,'rgba(0,0,0,.35)',d+1.8,43.8,12.6,1.6,0);ball(c,d+12,56.5,1.1,1.1,'#f2c14a');
+ poly(c,'#e9dcc0',d-1,63,d+17,63,d+18.5,67,d-2.5,67);rr(c,'#a8946f',d-2.5,67,21,2,0);
+ const sw=n.length*9+9,s=d+8-sw/2;rr(c,'rgba(30,15,20,.4)',s+1.5,30,sw,12.5,1.5);rr(c,'#2a1f3d',s,27.5,sw,13,1.5);rr(c,lin(c,0,28,0,40,'#ffffff','#f0e2c5'),s+1.1,28.6,sw-2.2,10.6,1)})}
+const ground=document.createElement('canvas');ground.width=MW*T*SC;ground.height=MH*T*SC;{const c=ground.getContext('2d');for(let y=0;y<MH;y++)for(let x=0;x<MW;x++)tile(c,map[y][x],x,y,x*T,y*T)}
+const STAND=[];for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){if(map[y][x]==='T')STAND.push({x:x*T-4,y:y*T-13,b:y,w:24,h:32,s:tree});if(map[y][x]==='S')STAND.push({x:x*T-2,y:y*T-3,b:y,w:20,h:20,s:post})}
+for(const [n,b] of Object.entries(B))STAND.push({x:b.x*T-3,y:b.y*T-18,b:b.y+3,w:b.w*T+18,h:92,s:()=>houseArt(n,b),n,cx:door(b).x*T+8,sy:b.y*T+34});
+function person(c,x,y,dir,step,k){put(c,sprite('p'+dir+step+k.h+k.s+(k.hair||0)+(k.gl||0)+(k.skin||''),20,27,c=>{const sk=k.skin||'#f3c9a0',o='#2a1f3d',s=k.s,h=k.h,L=step===1?1.6:0,R2=step===2?1.6:0,side=dir==='left'||dir==='right',m=dir==='left'?-1:1;
+ oval(c,'rgba(25,40,25,.36)',11.5,24.3,7,2.3);tube(c,6.6,18-L,3,6,1.2,'#3b3350');tube(c,10.4,18-R2,3,6,1.2,'#3b3350');
+ if(!side||m>0)ball(c,4.8,16+L*.6,1.7,3,shade(s,.95));if(!side||m<0)ball(c,15.2,16+R2*.6,1.7,3,shade(s,.8));tube(c,5.4,12.4,9.2,8,3,s);if(!side){ball(c,4.6,18.4+L*.4,1.3,1.3,sk);ball(c,15.4,18.4+R2*.4,1.3,1.3,sk)}else{ball(c,10,16.4+L*.5,1.8,3.1,shade(s,1.05));ball(c,10+m*.6,19,1.4,1.4,sk)}
+ if(k.hair)ball(c,10,9.6,7.4,6.8,h);ball(c,10,8,6.6,6.3,sk);
+ if(dir==='up')ball(c,10,7.6,6.9,6.5,h);else{c.save();c.beginPath();if(side)c.rect(0,0,20,5.4),c.rect(m>0?0:10.5,0,9.5,10.5);else c.rect(0,0,20,5.6);c.clip();ball(c,10,7.4,7.1,6.7,h);c.restore();
+  if(side){oval(c,o,10+m*3.7,8.6,.8,1.4);ball(c,10+m*6.5,9.8,.8,.8,sk)}else{oval(c,o,7.4,8.8,1,1.5);oval(c,o,12.6,8.8,1,1.5);oval(c,'#fff',7.1,8.2,.4,.5);oval(c,'#fff',12.3,8.2,.4,.5);oval(c,'rgba(226,110,100,.35)',5.9,11,1.2,.8);oval(c,'rgba(226,110,100,.35)',14.1,11,1.2,.8)}
+  if(k.gl&&!side){if(k.gl===2){rr(c,o,4.8,7.4,10.4,3,1.2);rr(c,'#8a86a8',5.8,7.8,2,.8,.3)}else{c.strokeStyle=o;c.lineWidth=.8;c.beginPath();c.arc(7.4,8.8,2,0,7);c.moveTo(14.6,8.8);c.arc(12.6,8.8,2,0,7);c.stroke()}}}
+ }),x-2,y-9)}
+/* 좁은 화면에서는 선택창이 오른쪽을 가리므로 인물을 왼쪽에 세움 */
+let PX=0;const placeBust=()=>{PX=innerWidth<700?-142:0};placeBust();addEventListener('resize',placeBust);
+function bust(c,x,y,s,k){put(c,sprite('b'+s+JSON.stringify([k.h,k.s,k.hair,k.gl,k.skin,k.old,k.mood]),Math.ceil(27*s),Math.ceil(27*s),c=>{c.scale(s,s);c.translate(1,1);const o='#2a1f3d',sk=k.skin||'#f3c9a0',h=k.h;
+ if(k.hair){ball(c,12,11,9.3,9.4,shade(h,.85));tube(c,3,10,18,9,4,shade(h,.85))}
+ c.save();c.beginPath();c.rect(-1,0,28,26);c.clip();ball(c,12,27,12,9.5,k.s);c.restore();tube(c,9.4,14,5.2,5.6,2,shade(sk,.84));poly(c,'#fffaf2',8.6,18.2,12,21.5,15.4,18.2,16.4,20.6,12,24,7.6,20.6);poly(c,shade(k.s,.62),12,22.2,13.2,23.6,12.4,26,11.6,26,10.8,23.6);
+ oval(c,'rgba(60,20,20,.28)',12.2,17,4.8,1.9);ball(c,4.9,10.8,1.5,2,shade(sk,.95));ball(c,19.1,10.8,1.5,2,shade(sk,.8));
+ ball(c,12,9.8,7.3,8,sk);oval(c,'rgba(228,110,100,.28)',7.4,12.6,1.9,1.2);oval(c,'rgba(228,110,100,.28)',16.6,12.6,1.9,1.2);
+ c.save();c.beginPath();c.moveTo(2,-1);c.lineTo(23,-1);c.lineTo(23,8.6);c.quadraticCurveTo(18.4,8.4,18,5.6);c.quadraticCurveTo(13,6.8,8.6,4.6);c.quadraticCurveTo(7,8.4,2,9);c.closePath();c.clip();ball(c,12,8.4,8.3,8.3,h);c.restore();oval(c,'rgba(255,255,255,.28)',8.6,2.6,2.8,.9);
+ for(const e of [8.9,15.1]){oval(c,'#fff',e,10.2,1.7,1.6);oval(c,o,e+.1,10.4,1.05,1.35);oval(c,'#fff',e-.3,9.8,.45,.45);c.strokeStyle=shade(h,.8);c.lineWidth=.8;c.lineCap='round';c.beginPath();const a=k.mood==='bad'?(e<12?-.8:.8):0;c.moveTo(e-1.7,7.8+(a<0?.7:0)*1);c.lineTo(e+1.7,7.8+(a>0?.7:0));if(k.mood==='bad'){c.beginPath();c.moveTo(e-1.7,e<12?8.4:7.4);c.lineTo(e+1.7,e<12?7.4:8.4)}c.stroke()}
+ oval(c,shade(sk,.78),12.5,12.9,.9,.5);oval(c,shade(sk,1.25),11.8,12,.5,.8);c.strokeStyle='#a5453d';c.lineWidth=.75;c.beginPath();k.mood==='bad'?c.arc(12,16.4,1.8,3.8,5.6):c.arc(12,13.6,2,.5,2.6);c.stroke();
+ if(k.old){c.strokeStyle=shade(sk,.72);c.lineWidth=.4;c.beginPath();c.moveTo(8.6,13.4);c.lineTo(8,15.2);c.moveTo(15.4,13.4);c.lineTo(16,15.2);c.stroke()}
+ if(k.gl){c.strokeStyle=o;c.lineWidth=.6;for(const e of [8.9,15.1]){c.beginPath();c.arc(e,10.3,2.5,0,7);k.gl===2?(c.fillStyle=o,c.fill()):(c.fillStyle='rgba(190,230,245,.25)',c.fill());c.stroke()}c.beginPath();c.moveTo(11.4,10);c.lineTo(12.6,10);c.stroke()}
+ }),x-s,y-s)}
+const LOOKS=()=>({h:pick(['#3b2f40','#5a3e2c','#7a5238','#2c2833']),s:pick(['#c95d7b','#40608a','#3f7d78','#c9772f','#7a5a9e','#6d8a3c']),hair:chance(.5)?1:0,gl:chance(.25)?1:0,skin:pick(['#f3c9a0','#e8b78c','#f8d6b3'])});
 let tm=0;const P={fx:5,fy:7,step:0,moving:null};
-function drawScene(){const s=scene;
- if(s.bg==='desk'){q(g,0,0,W,H,'#cfe0d8');q(g,0,0,W,74,'#e9dcc0');for(let i=0;i<W;i+=24)q(g,i,0,1,74,'#dccba6');q(g,18,70,60,3,'#b79b6c');q(g,0,74,W,4,'#8a5d3b');q(g,142,10,86,58,'#4a3324');q(g,145,13,80,52,'#a9dcea');q(g,145,45,80,20,'#7fb56a');q(g,184,13,2,52,'#4a3324');q(g,0,112,W,96,'#9a6a42');q(g,0,112,W,5,'#b98457');
-  bust(g,142,34,3.3,s.look);q(g,0,118,W,90,'#8a5d3b');q(g,0,116,W,4,'#c9966a');q(g,20,104,34,14,'#fff');q(g,22,107,26,1,'#8a8a9a');q(g,22,110,20,1,'#8a8a9a');q(g,22,113,24,1,'#8a8a9a');q(g,70,101,4,17,'#e4572e')}
- else if(s.bg==='phone'){q(g,0,0,W,H,'#35264e');q(g,0,120,W,88,'#241a38');for(let i=0;i<9;i++)q(g,i*28+4,16+(i*37)%50,2,2,'#8f7bb8');q(g,132,10,100,112,'#2a1f3d');q(g,136,14,92,104,'#8fb8c9');bust(g,142,36,3.2,s.look);for(let i=0;i<3;i++)if((tm>>4)%4>i)q(g,118-i*8,50-i*6,3,22+i*12,'#ffe08a');q(g,70,70,26,40,'#0f0b18');q(g,73,74,20,28,'#6fd3c0')}
- else{q(g,0,0,W,H,'#efe0c4');q(g,0,0,W,20,s.c||'#35618f');q(g,0,18,W,3,shade(s.c||'#35618f',.7));txt(g,s.sign||'',W/2,10,10,'#fff');for(let i=0;i<4;i++){q(g,12+i*20,34,14,34,'#b79b6c');q(g,14+i*20,36,10,14,['#e4572e','#3f7d78','#8a6bb8','#e0a12e'][i])}q(g,0,108,W,100,'#a9835a');bust(g,126,26,3.6,s.look);q(g,0,112,W,96,'#8a5d3b');q(g,0,110,W,5,'#d9a877');q(g,30,98,40,13,'#fff');q(g,34,102,28,1,'#999')}}
+// 실내 배경: 뒷벽, 옆벽, 바닥이 있는 방과 두께가 있는 책상
+const paper=(c,x,y)=>{poly(c,'rgba(40,20,10,.3)',x+3,y+3,x+34,y+3,x+39,y+15,x+1,y+15);poly(c,lin(c,0,y,0,y+13,'#e9e6df','#ffffff'),x+4,y,x+32,y,x+36,y+13,x,y+13);for(const i of [3,6,9])rr(c,'#9a98a8',x+7-i*.3,y+i,i===6?16:22,.9,0)};
+function desk(c,y,col){poly(c,'rgba(30,15,20,.3)',0,y-3,W,y-3,W,y+4,0,y+4);poly(c,lin(c,0,y,0,y+30,shade(col,.95),shade(col,1.3)),14,y,W-14,y,W+10,y+30,-10,y+30);for(const a of [6,13,21])rr(c,'rgba(70,35,15,.13)',0,y+a,W,.9,0);rr(c,shade(col,1.45),0,y+30,W,1.6,0);rr(c,lin(c,0,y+31,0,H,shade(col,.78),shade(col,.42)),0,y+31.6,W,H,0);for(const x of [22,128])rr(c,lin(c,0,y+38,0,y+80,shade(col,.66),shade(col,.5)),x,y+39,90,46,3),rr(c,'rgba(255,255,255,.12)',x,y+84,90,1,0)}
+function room(c,wall,floor){rr(c,lin(c,0,0,0,110,shade(wall,.92),shade(wall,1.06)),0,0,W,H,0);poly(c,lin(c,0,0,26,0,shade(wall,.66),shade(wall,.82)),0,0,22,14,22,92,0,112);poly(c,lin(c,W-26,0,W,0,shade(wall,.8),shade(wall,.6)),W,0,W-22,14,W-22,92,W,112);poly(c,shade(wall,1.14),0,0,W,0,W-22,14,22,14);poly(c,lin(c,0,92,0,120,shade(floor,.75),floor),22,92,W-22,92,W+10,126,-10,126);rr(c,shade(floor,.55),22,90,W-44,2.4,0)}
+function pane(c,x,y,w,h){rr(c,'rgba(60,35,25,.3)',x+2,y+3,w,h,1);rr(c,'#6b4a33',x,y,w,h,1.5);rr(c,'#9a704c',x,y,w,1.4,1);rr(c,lin(c,0,y,0,y+h,'#8fd0ea','#dff3f6'),x+4,y+4,w-8,h-8,0);c.save();c.beginPath();c.rect(x+4,y+4,w-8,h-8);c.clip();ball(c,x+18,y+h+2,22,16,'#74b267');ball(c,x+w-16,y+h+4,26,20,'#5fa05a');for(const [a,b] of [[14,12],[21,10],[28,13]])oval(c,'rgba(255,255,255,.9)',x+a,y+b,6,3.4);poly(c,'rgba(255,255,255,.3)',x+w*.6,y,x+w*.72,y,x+w*.5,y+h,x+w*.38,y+h);c.restore();rr(c,'#6b4a33',x+w/2-1.2,y+3,2.4,h-6,0);rr(c,'#c79a6c',x-3,y+h-1,w+6,3.6,.6);rr(c,'rgba(60,35,25,.3)',x-3,y+h+2.6,w+6,2,0)}
+function backdrop(s){return sprite('bg'+s.bg+(s.c||'')+(s.sign||''),W,H,c=>{
+ if(s.bg==='desk'){room(c,'#ecdcb8','#a8774c');pane(c,140,20,70,50);poly(c,'rgba(255,246,205,.3)',140,92,205,92,170,118,90,118);rr(c,'rgba(70,40,25,.28)',36,30,60,44,1);rr(c,'#7a5338',34,27,60,44,1.5);for(const y of [29.5,43.5,57.5]){rr(c,'#4f3424',36.5,y,55,11.5,0);for(let i=0;i<8;i++)tube(c,38+i*6.2,y+(i%3),5,11.5-(i%3),.4,['#c9523a','#3f7d78','#d99a2e','#6a5aa0'][(i+y|0)%4]);rr(c,'#9a704c',34,y+11.5,60,2,0)}}
+ else if(s.bg==='phone'){rr(c,lin(c,0,0,0,120,'#231a3c','#4b3869'),0,0,W,H,0);for(let i=0;i<14;i++)oval(c,'#cdbdf0',(i*53)%128+4,8+(i*37)%58,.9,.9);const g2=c.createRadialGradient(28,26,2,28,26,30);g2.addColorStop(0,'rgba(255,236,170,.5)');g2.addColorStop(1,'rgba(255,236,170,0)');c.fillStyle=g2;c.fillRect(0,0,70,70);ball(c,28,26,9,9,'#f5dc92');
+  for(const [x,y,w] of [[0,84,22],[30,70,20],[58,88,24],[90,76,22]]){rr(c,'#2c2144',x,y,w,60,0);poly(c,'#1d1530',x+w,y,x+w+6,y-4,x+w+6,140,x+w,140);poly(c,'#3d2f5c',x,y,x+6,y-4,x+w+6,y-4,x+w,y);for(let a=3;a<w-4;a+=6)for(let b=y+5;b<118;b+=8)rr(c,(a*3+b)%5<2?'#ffd27a':'#40325e',x+a,b,3,4,0)}
+  rr(c,'rgba(0,0,0,.35)',136,13,98,112,5);rr(c,lin(c,132,0,232,0,'#5d4b80','#2f2448'),132,9,100,114,5);rr(c,lin(c,0,14,0,118,'#a8cbd8','#6b94a8'),137,14,90,104,2)}
+ else{room(c,'#f0dfbd','#b98a5c');const k=s.c||'#35618f';rr(c,'rgba(50,30,20,.3)',40,24,80,40,1.5);rr(c,'#8a6142',38,21,80,40,1.5);rr(c,'#c9a878',40.5,23.5,75,35,0);['#e4572e','#3f7d78','#8a6bb8','#e0a12e'].forEach((m,i)=>{rr(c,'rgba(60,35,20,.3)',46+i*17,30,13,19,0);rr(c,lin(c,0,28,0,47,'#ffffff','#e8e0d0'),45+i*17,28,13,19,0);rr(c,m,47+i*17,30,9,6,0);rr(c,'#aaa4b4',47+i*17,38,9,1,0);rr(c,'#aaa4b4',47+i*17,41,7,1,0);ball(c,51.5+i*17,28.5,1.1,1.1,'#e4572e')});
+  tube(c,28,82,11,14,2,'#b8664c');for(const [a,b] of [[30,72],[37,72],[33.5,66]])ball(c,a,b,5.5,7,'#4d9a5c');rr(c,lin(c,0,0,0,18,shade(k,1.25),shade(k,.8)),0,0,W,17,0);rr(c,shade(k,.5),0,17,W,2.4,0);rr(c,'rgba(40,25,20,.2)',0,19.4,W,3.5,0)}})}
+const front3=s=>sprite('fr'+s.bg+(s.bg==='room'),W,H,c=>{if(s.bg==='desk'){desk(c,108,'#a8703f');paper(c,26,113);tube(c,76,108,8,15,1.5,'#4f7f9a');oval(c,'#2c4a5c',80,108.6,4,1.3);for(const [a,m] of [[78,'#e4572e'],[81,'#f0b03a']]){poly(c,m,a,98,a+1.6,98,a+1.2,109,a+.2,109)}}
+ else if(s.bg==='room'){desk(c,104,'#b0794a');paper(c,30,109);ball(c,100,118,7,5,'#d9b04a');rr(c,'#8f6c22',92.5,120.5,15,2.6,1);ball(c,100,112.6,1.5,1.5,'#d9b04a')}
+ else{desk(c,120,'#4a3a66');poly(c,'rgba(0,0,0,.4)',54,138,92,138,98,146,58,146);poly(c,'#0d0a16',62,92,92,88,97,139,67,143);poly(c,lin(c,62,92,97,140,'#3a3450','#1a1526'),60,91,90,87,95,138,65,142);poly(c,lin(c,63,95,92,134,'#aef0e0','#4fb6a6'),63,95,88,91.6,92,131,67,134.6);poly(c,'rgba(255,255,255,.35)',63,95,76,93.2,70,134.2,67,134.6);ball(c,79,137,2,1.6,'#8f8aa8')}});
+function drawScene(){const s=scene;put(g,backdrop(s),0,0);
+ if(s.bg==='desk'){oval2(178+PX,112,44,7);bust(g,142+PX,34,3.3,s.look)}else if(s.bg==='phone'){bust(g,142+PX,36,3.2,s.look);for(let i=0;i<3;i++)if((tm>>4)%4>i)q(g,120+PX*.1-i*8,96-i*6,3,14+i*12,'#ffe08a');q(g,132,118.5,100,4.5,'#3d3059')}
+ else{txt(g,s.sign||'',W/2+.8,9.6,10,shade(s.c||'#35618f',.45));txt(g,s.sign||'',W/2,9,10,'#fff');oval2(168+PX,106,44,7);bust(g,126+PX,26,3.6,s.look)}
+ put(g,front3(s),0,0)}
+const oval2=(x,y,a,b)=>{g.fillStyle='rgba(40,20,20,.22)';g.beginPath();g.ellipse(x*SC,y*SC,a*SC,b*SC,0,0,7);g.fill()};
 function frame(){tm++;requestAnimationFrame(frame);if(!S){drawTitle();return}
  stepMove();if(scene){drawScene();return}
  const cx=Math.max(0,Math.min(MW*T-W,P.fx*T+8-W/2)),cy=Math.max(0,Math.min(MH*T-H,P.fy*T+8-H/2));
  g.imageSmoothingEnabled=false;g.drawImage(ground,Math.round(cx*SC),Math.round(cy*SC),W*SC,H*SC,0,0,W*SC,H*SC);
- const k=next();if(k.at){const b=B[k.at],a=k.at==='상담 골목'?{x:17,y:17}:b?door(b):null;if(a){const ax=a.x*T-cx+4,ay=a.y*T-cy-(b?36:14)+(still?0:Math.sin(tm/12)*2);q(g,ax,ay,8,9,'#2a1f3d');q(g,ax+1,ay+1,6,7,'#e4572e');q(g,ax+3.5,ay+2,1.5,3,'#fff');q(g,ax+3.5,ay+6,1.5,1,'#fff')}}
- const me={h:'#3a2b22',s:'#e4572e'},all=[...NPC.map(n=>({x:n.x,y:n.y,f:()=>person(g,n.x*T-cx,n.y*T-cy,n.dir,0,n.look)})),{y:P.fy,f:()=>person(g,P.fx*T-cx,P.fy*T-cy,S.dir,P.step,me)}];
+ const me={h:'#5a3e2c',s:'#e4572e'},all=[...STAND.filter(o=>o.x+o.w>cx&&o.x<cx+W&&o.y+o.h>cy&&o.y<cy+H).map(o=>({y:o.b,f:()=>{put(g,o.s(),o.x-cx,o.y-cy);if(o.n)txt(g,o.n,o.cx-cx,o.sy-cy,8,'#2a1f3d')}})),...NPC.map(n=>({y:n.y,f:()=>person(g,n.x*T-cx,n.y*T-cy,n.dir,0,n.look)})),{y:P.fy,f:()=>person(g,P.fx*T-cx,P.fy*T-cy,S.dir,P.step,me)}];
  all.sort((a,b)=>a.y-b.y).forEach(a=>a.f());
+ const k=next();if(k.at){const b=B[k.at],a=k.at==='상담 골목'?{x:17,y:17}:b?door(b):null;if(a){const ax=a.x*T-cx+4,ay=a.y*T-cy-(b?44:14)+(still?0:Math.sin(tm/12)*2);put(g,sprite('mark',14,18,c=>{poly(c,'rgba(40,20,30,.35)',4,8,13,8,8.5,17);poly(c,'#8f2c14',2.5,8,11.5,8,7,16);rr(c,'#8f2c14',1,1.6,12,11,4);rr(c,lin(c,0,1,0,11,'#ff9a6b','#e4572e','#b93c1a'),1,.6,12,10.6,4);rr(c,'#fff',6,2.6,2,4.4,.8);oval(c,'#fff',7,8.8,1.1,1)}),ax-3,ay-6)}}
  if(map[Math.round(P.fy)]?.[Math.round(P.fx)]==='w'){const x=P.fx*T-cx,y=P.fy*T-cy;for(const a of [2,6,10])q(g,x+a,y+11,2,5,'#3d7a45')}
  if(flash>0){flash--;for(let i=0;i<13;i++)if((i+flash)%2)q(g,0,i*16,W*(1-flash/26),16,'#2a1f3d')}}
 let flash=0;
-function drawTitle(){q(g,0,0,W,H,'#f08a5d');q(g,0,0,W,50,'#6b4a8a');q(g,0,50,W,26,'#b85c7c');q(g,0,76,W,22,'#e4745e');q(g,164,54,34,34,'#ffe08a');for(let i=0;i<14;i++)q(g,(i*53)%W,6+(i*17)%40,1.5,1.5,'#ffe9c0');
- const ro=[[0,92,46],[40,80,38],[72,98,50],[118,86,34],[148,96,46],[190,82,50]];ro.forEach(([x,y,w],i)=>{q(g,x,y,w,130-y+80,i%2?'#3b2a52':'#4b3869');for(let a=5;a<w-6;a+=10)for(let b=y+8;b<126;b+=12)q(g,x+a,b,5,6,(a*b+i)%3?'#ffd27a':'#5b4680')});
- q(g,0,128,W,80,'#2a1f3d');q(g,0,128,W,3,'#e6cfa0');q(g,0,150,W,2,'#4b3869');person(g,60,112,'right',still?0:(tm>>3)%4===1?1:(tm>>3)%4===3?2:0,{h:'#3a2b22',s:'#e4572e'});
- txt(g,'골목 대부 창업기',W/2+1.2,33.2,23,'#2a1f3d');txt(g,'골목 대부 창업기',W/2,32,23,'#fffaf0')}
+const titleArt=()=>sprite('title',W,H,c=>{rr(c,lin(c,0,0,0,130,'#54387a','#a5527f','#ea7d5c','#ffc27a'),0,0,W,H,0);const r=c.createRadialGradient(182,74,8,182,74,60);r.addColorStop(0,'rgba(255,240,180,.75)');r.addColorStop(1,'rgba(255,220,150,0)');c.fillStyle=r;c.fillRect(100,0,140,140);ball(c,182,74,18,18,'#ffdf8c');for(let i=0;i<14;i++)oval(c,'#ffe9c0',(i*53)%W,5+(i*17)%42,.8,.8);
+ for(const [x,y,w] of [[-6,84,40],[46,90,30],[96,82,36],[150,92,30],[196,86,40]]){rr(c,'#84507f',x,y,w,60,0);poly(c,'#6d4170',x+w,y,x+w+8,y-5,x+w+8,140,x+w,140)}
+ [[0,98,36],[42,84,32],[84,100,38],[130,88,30],[170,98,34],[212,90,30]].forEach(([x,y,w],i)=>{const k=i%2?'#4a3468':'#5a4280';rr(c,lin(c,x,0,x+w,0,shade(k,1.2),k),x,y,w,70,0);poly(c,shade(k,.55),x+w,y,x+w+9,y-6,x+w+9,140,x+w,140);poly(c,shade(k,1.55),x,y,x+9,y-6,x+w+9,y-6,x+w,y);for(let a=4;a<w-5;a+=8)for(let b=y+6;b<124;b+=10){const on=(a*b+i)%3;rr(c,on?'#ffd888':'#3a2952',x+a,b,5,6,.4);if(on)rr(c,'rgba(255,255,255,.5)',x+a,b,5,1.4,0)}});
+ poly(c,lin(c,0,128,0,H,'#5a4770','#2a1f3d'),0,130,W,130,W,H,0,H);rr(c,'#e9cfa0',0,128,W,2.2,0);poly(c,'rgba(255,225,160,.14)',150,130,214,130,240,H,90,H);for(const [a,b] of [[20,40],[70,90],[130,150],[190,210]])poly(c,'rgba(255,240,210,.5)',a,158,b,158,b+(b-120)*.06,162,a+(a-120)*.06,162)});
+function drawTitle(){put(g,titleArt(),0,0);person(g,60,122,'right',still?0:(tm>>3)%4===1?1:(tm>>3)%4===3?2:0,{h:'#5a3e2c',s:'#e4572e'});
+ for(let i=5;i>0;i--)txt(g,'골목 대부 창업기',W/2+i*.45,32+i*.55,23,i===5?'#1d1430':'#a8401f');txt(g,'골목 대부 창업기',W/2,32,23,'#fff6dc')}
 // ── 이동
 const held=new Set();let steps=0;
 function stepMove(){if(P.moving){const m=P.moving;m.t+=1/(hooks.ask?1:9);const t=Math.min(1,m.t);P.fx=m.x+(S.x-m.x)*t;P.fy=m.y+(S.y-m.y)*t;P.step=t<.5?(steps%2?1:2):0;if(t>=1){P.moving=null;arrive()}return}
@@ -165,7 +220,7 @@ function arrive(){if(map[S.y][S.x]==='w'&&chance(.14)&&!busy)run(()=>encounter()
 function front(){const [dx,dy]=DIR[S.dir],x=S.x+dx,y=S.y+dy,n=NPC.find(n=>n.x===x&&n.y===y);if(n)return run(()=>talk(n));if(map[y]?.[x]==='S')return run(()=>say('상담 골목\n풀숲 길을 걸으면 돈을 빌리려는 손님을 만납니다. 등록과 사업자등록을 마친 뒤에 오세요.'));if(map[y]?.[x]==='~')return run(()=>say('작은 연못입니다. 잔잔합니다.'))}
 async function run(f){if(busy||S.over)return;busy=true;try{await f()}catch(e){if(!(e instanceof End)){console.error(e);scene=null;clearUI();await say('진행 중 오류가 생겼습니다. 마지막 저장 상태는 그대로입니다.\n'+e.message)}}finally{scene=null;clearUI();busy=false;hud()}
  if(S.over){save();await ending()}else save()}
-const enter=n=>run(async()=>{blip(330,.08);const b=B[n];scene={bg:'room',c:b.c,sign:n,look:{h:'#2b2230',s:b.c,hair:b.x%4?1:0,gl:b.w===6?1:0}};if(n==='집'||n==='내 사무실')scene.look={h:'#3a2b22',s:'#e4572e'};await PLACE[n]()});
+const enter=n=>run(async()=>{blip(330,.08);const b=B[n];scene={bg:'room',c:b.c,sign:n,look:{h:'#3b2f40',s:b.c,hair:b.x%4?1:0,gl:b.w===6?1:0}};if(n==='집'||n==='내 사무실')scene.look={h:'#5a3e2c',s:'#e4572e'};await PLACE[n]()});
 // ── 할 일 안내
 function next(){if(!S||S.over)return{t:''};const c=date(),m=c.getUTCMonth()+1,y=c.getUTCFullYear();
  if(!S.reg){if(S.apply)return{t:`구청이 심사 중입니다. ${ymd(S.apply.day)} 결과가 나옵니다. 집에서 기다리세요.`,at:'집'};if(!S.edu||S.edu.done+183<S.day)return{t:'대부협회에서 창업 교육을 받으세요.',at:'대부협회'};if(!S.office)return{t:'부동산에서 사무실을 구하세요.',at:'부동산'};if(!S.bond)return{t:'대부협회에서 보증금이나 공제를 준비하세요.',at:'대부협회'};if(worth()<MIN)return{t:`순자산이 ${won(MIN-worth())} 모자랍니다. 은행에서 내 돈을 더 넣으세요.`,at:'은행'};return{t:'구청에 대부업 등록을 신청하세요.',at:'구청'}}
@@ -179,7 +234,7 @@ function taxDue(t){const c=date(),m=c.getUTCMonth()+1,y=c.getUTCFullYear()-1;if(
 const renewOpen=()=>S.expire!=null&&S.day>=S.expire-91&&S.day<=S.expire-30&&!S.renewed;
 function hud(){if(!S){$('#date').textContent='';$('#cash').textContent='';$('#goal').textContent='';return}$('#date').textContent=ymd();$('#cash').textContent=man(S.cash);$('#goal').textContent=next().t;$('#goal').title=next().t}
 // ── 세금
-function profit(y){const b=S.books[y]||{};return (b.int||0)+(b.fee||0)-(b.setup||0)-(b.rent||0)-(b.ad||0)-(b.court||0)-(b.interest||0)-(b.refund||0)-(b.bad||0)}
+function profit(y){const b=S.books[y]||{};return (b.int||0)+(b.fee||0)-(b.setup||0)-(b.rent||0)-(b.ad||0)-(b.court||0)-(b.interest||0)-(b.refund||0)-(b.badTax||0)}
 function incomeTax(y){const base=Math.max(0,profit(y)-1500000);const t=R.tax.income,r=t.find(x=>base<=x[0])||t.at(-1);return Math.floor(Math.max(0,base*r[1]-r[2])*1.1)}
 const eduTax=y=>Math.floor(((S.books[y].int||0)+(S.books[y].fee||0))*R.tax.education);
 
@@ -193,12 +248,19 @@ async function pass(n){for(let i=0;i<n;i++){S.day++;
 async function decide(){const a=S.apply;S.apply=null;if(a.fail){log('등록 신청 반려');await say('구청에서 연락이 왔습니다. 등록 신청이 반려됐습니다.\n\n'+a.fail);return}
  S.reg=S.day;S.expire=dayOf(date().getUTCFullYear()+3,date().getUTCMonth()+1,date().getUTCDate());S.regYear=date().getUTCFullYear();log(`대부업 등록 완료 (${S.name})`);jingle([523,659,784,1046]);await say(`축하합니다. "${S.name}"의 대부업 등록증이 나왔습니다. 유효기간은 3년이고 ${ymd(S.expire)} 끝납니다.\n\n이제 세무서에서 사업자등록을 하세요.`)}
 async function need(){while(S.cash<0){const k=await ask(`현금이 ${won(-S.cash)} 모자랍니다. 어떻게 할까요?`,[{t:'내 돈을 더 넣는다',d:'추가 출자로 기록됩니다'},{t:'여기서 접는다',d:'폐업하고 결과를 봅니다'}],{cancel:false});if(k===0){const v=Math.ceil((-S.cash+1e6)/1e6)*1e6;S.cash+=v;S.invested+=v;log(`추가 출자 ${won(v)}`)}else end('bankrupt','자금 부족으로 폐업','현금이 바닥나 더 버틸 수 없었습니다. 빌려준 돈은 장부에 남아 있어도 당장 쓸 수 있는 돈이 아닙니다.')}}
-const FT={A:[2e6,5e6,1e7],B:[1e6,2.5e6,5e6],C:[5e6,1e7,2e7]};
-async function fine(key,tier,why){const n=S.fines[key]=(S.fines[key]||0)+1,v=FT[tier][Math.min(n,3)-1];spend('fine',v);S.viol.push({d:S.day,t:why});log(`과태료 ${won(v)}: ${why}`);blip(160,.3);await say(`과태료 ${won(v)}을 냈습니다.\n사유: ${why} (${n}번째)`);await need();return n}
-async function halt(days,why){S.stopUntil=Math.max(S.stopUntil,S.day+days);log(`영업정지: ${why}`);await say(`${ymd(S.stopUntil)}까지 새 대출을 할 수 없습니다. 이미 빌려준 돈은 계속 받을 수 있습니다.`)}
-async function strike(why){S.strikes++;S.viol.push({d:S.day,t:why});log('중대 위반: '+why);blip(120,.4);if(S.strikes>=2)end('revoked','등록취소',`두 번째 중대 위반으로 등록이 취소됐습니다.\n사유: ${why}\n\n등록취소 후 5년 동안은 대표자가 될 수 없습니다.`);await say(`중대 위반이 적발됐습니다.\n${why}\n\n첫 번째라 영업 전부정지 6개월입니다. 한 번 더 걸리면 등록이 취소됩니다. 실제로는 징역이나 벌금도 따로 있습니다.`);await halt(182,why)}
+const FT=R.fines;
+/* 위반별 과태료(영 별표 3, 개인채무자보호법 영 별표 3)와 영업정지(영 별표 2). 배열은 1차, 2차, 3차 정지 일수. X는 등록취소 */
+const PEN={report:['A',0],contract:['A',[91,182,'X']],ad:['A',[91,182,'X']],fake:[0,[91,182,'X']],sign:['B',[0,91,182]],docs:['B',[0,91,182]],coll:['B',[0,91,182]],change:['B',[0,91,182]],refuse:['C',[91,182,'X']],col7:['B',0],workout:['B',0],auction:['D',0],rate:[0,[182,'X']],broker:[0,[182,'X']],lend:[0,[182,'X']],collect:[0,[182,'X']]};
+const CRIME={fake:'5년 이하 징역 또는 2억원 이하 벌금',rate:'5년 이하 징역 또는 2억원 이하 벌금',broker:'3년 이하 징역 또는 3천만원 이하 벌금',lend:'5년 이하 징역 또는 2억원 이하 벌금',collect:'3년 이하 징역 또는 3천만원 이하 벌금'};
+async function punish(list){S.pen=S.pen||{};const stops=[];for(const [key,why] of list){const [tier,st]=PEN[key],a=(S.pen[key]||[]).filter(d=>S.day-d<1095);a.push(S.day);S.pen[key]=a;const n=a.length;S.viol.push({d:S.day,t:why});blip(150,.3);
+  if(tier){const v=FT[tier][Math.min(n,3)-1];spend('fine',v);log(`과태료 ${won(v)}: ${why}`);await say(`과태료 ${won(v)}을 냈습니다.\n사유: ${why} (3년 안에 ${n}번째)`);await need()}
+  else{log('위반 적발: '+why);await say(`위반이 적발됐습니다.\n${why}\n\n형사처벌은 ${CRIME[key]}입니다. 벌금형이 확정되면 5년 동안 대표자가 될 수 없습니다. 게임에서는 행정처분만 진행합니다.`)}
+  if(st){const d=st[Math.min(n,st.length)-1];if(d==='X')end('revoked','등록취소',`3년 안에 같은 위반이 다시 적발돼 등록이 취소됐습니다.\n사유: ${why}\n\n등록취소 후 5년 동안은 대표자가 될 수 없습니다.`);if(d)stops.push([d,tier||key==='fake'?'일부정지':'전부정지'])}}
+ if(stops.length){stops.sort((a,b)=>b[0]-a[0]);const days=Math.min(365,Math.round(stops[0][0]+stops.slice(1).reduce((a,x)=>a+x[0]/2,0))),t=`영업 ${stops[0][1]} ${Math.round(days/30.4)}개월`;S.stopUntil=Math.max(S.stopUntil,S.day+days);log(t);await say(`${t}입니다. ${ymd(S.stopUntil)}까지 새 대출을 할 수 없습니다. 이미 빌려준 돈은 계속 받을 수 있습니다.`)}}
 function settle(l,amt){/* 받은 돈을 밀린 이자, 원금 순서로 */const i=Math.min(amt,l.arr),p=Math.min(amt-i,l.bal);l.arr-=i;l.bal-=p;l.paid+=i;S.cash+=i+p;book('int',i);if(l.bal<1){l.bal=0;l.st='done'}return i+p}
-function writeOff(l,why){book('bad',l.bal);log(`${l.name} ${won(l.bal)} 손실 처리 (${why})`);l.lost=l.bal;l.bal=0;l.arr=0;l.st='bad'}
+function writeOff(l,why,legal){book('bad',l.bal);if(legal)book('badTax',l.bal);log(`${l.name} ${won(l.bal)} 손실 처리 (${why})`);l.lost=(l.lost||0)+l.bal;l.bal=0;l.arr=0;l.st='bad'}
+/* 서울회생법원 2025년 상반기 변제율 분포 */
+function rehabRate(){let x=rnd()*100;const d=[6.1,19,18.8,15.5,11.2,8.6,6.2,4.5,2.7,7.4];for(let i=0;i<10;i++){if(x<d[i])return(i+.2+rnd()*.7)/10;x-=d[i]}return RL.rehabRepay}
 const owed=l=>l.arr+Math.min(l.bal,l.missP);
 function cure(l){const v=owed(l);l.miss=0;l.missP=0;l.st='ok';l.cause=null;l.known=false;return settle(l,v)}
 async function monthly(){const c=date(),m=c.getUTCMonth()+1,y=c.getUTCFullYear(),msg=[];let got=0,int0=sum('int');const before=S.cash;
@@ -206,21 +268,23 @@ async function monthly(){const c=date(),m=c.getUTCMonth()+1,y=c.getUTCFullYear()
  if(S.office){spend('rent',S.office.rent);}if(S.reg!=null)spend('rent',50000);if(open()&&S.ad.budget&&!stopped())spend('ad',S.ad.budget);if(S.debt){const i=S.debt*.01;spend('interest',i)}if(S.living){S.cash-=S.living;S.taken+=S.living}
  // 대출
  for(const l of S.loans){if(!live(l))continue;const days=S.day-l.last;l.last=S.day;
-  if(l.st==='rehab'){const v=Math.min(l.bal,l.orig*.01);l.bal-=v;S.cash+=v;got+=v;if(--l.left<=0||l.bal<1)writeOff(l,'개인회생 종료 후 면책');continue}
+  if(l.st==='rehab'){if(l.wait>0){l.wait--;continue}const v=Math.min(l.bal,l.orig/36);l.bal-=v;S.cash+=v;got+=v;if(--l.left<=0||l.bal<1){if(l.bal>=1)writeOff(l,'개인회생 종료 후 면책',true);else{l.st='done';l.bal=0}}continue}
   const int=l.bal*l.rate/100*days/365;
+  if(l.st==='garn'){l.arr+=int;if(chance(.02)){writeOff(l,'압류 중 퇴사',true);msg.push(`${l.name} 퇴사로 압류 종료`)}else{const v=settle(l,Math.min(l.garn,l.bal+l.arr));got+=v;if(l.st==='done'){msg.push(`${l.name} 압류로 완납`);log(`${l.name} 압류로 완납`)}}continue}
   if(l.st==='court'){l.arr+=int;if(S.day>=l.court.end)await court(l);continue}
   if(l.st==='ok'){l.age++;const last=l.age>=l.term,pr=last?l.bal:Math.min(l.bal,Math.max(0,l.pay-int));
    if(chance(l.pd)){l.st='late';l.miss=1;l.arr=int;l.missP=pr;l.cause=l.kind==='fraud'?'gone':pick(['forget','forget','short','short','short','job','job']);msg.push(`${l.name} 연체 시작 (${man(int+pr)})`);log(`${l.name} 연체 시작`)}
    else{l.arr=int;if(chance(.012)&&!last){got+=settle(l,int+l.bal);msg.push(`${l.name} 중도 완납`);log(`${l.name} 중도 완납`)}else{got+=settle(l,int+pr);if(l.st==='done'){msg.push(`${l.name} 완납`);log(`${l.name} 완납`)}}}}
   else if(l.st==='late'){l.arr+=int+l.missP*(lateRate(l.rate)-l.rate)/100*days/365;
-   if(chance({forget:.45,short:.18,job:.05,gone:0}[l.cause])){const v=cure(l);got+=v;msg.push(`${l.name} 밀린 돈 ${man(v)} 입금`);log(`${l.name} 연체 해소`)}
+   if(chance({forget:.35,short:.12,job:.03,gone:0}[l.cause])){const v=cure(l);got+=v;msg.push(`${l.name} 밀린 돈 ${man(v)} 입금`);log(`${l.name} 연체 해소`)}
    else{l.miss++;l.missP=Math.min(l.bal,l.missP+Math.max(0,l.pay-int));
-    if(l.cause!=='gone'&&!l.coll&&l.miss>=2&&chance(l.cause==='job'?.10:.04)){l.st='rehab';l.orig=l.bal;l.left=36;l.arr=0;msg.push(`${l.name} 개인회생 신청`);log(`${l.name} 개인회생 신청`);if(!S.tips.rehab){S.tips.rehab=1;await say(`${l.name} 손님이 개인회생을 신청했습니다. 이제 갚으라고 연락하면 안 되고 법원에 채권자로 참여해야 합니다. 게임에서는 3년 동안 매달 원금의 1%씩만 들어옵니다.`)}}
-    else if(l.miss>12)writeOff(l,'1년 넘게 연체'),msg.push(`${l.name} 손실 처리`)}}}
+    if(l.cause!=='gone'&&!l.coll&&l.miss>=2&&chance(l.cause==='job'?.10:.04)){const rt=rehabRate(),off=Math.round(l.bal*(1-rt));l.bal-=off;l.lost=(l.lost||0)+off;book('bad',off);book('badTax',off);l.st='rehab';l.orig=l.bal;l.rt=rt;l.left=36;l.wait=3;l.arr=0;msg.push(`${l.name} 개인회생 신청`);log(`${l.name} 개인회생 신청`);if(!S.tips.rehab){S.tips.rehab=1;await say(`${l.name} 손님이 개인회생을 신청했습니다. 이제 갚으라고 연락하면 안 되고 법원에 채권자로 참여해야 합니다. 석 달쯤 뒤부터 3년에 나눠 원금의 ${Math.round(l.rt*100)}%만 들어오고 나머지는 면책됩니다. 서울회생법원 사건의 중간값은 ${Math.round(RL.rehabRepay*100)}%입니다.`)}}
+    else if(l.cause!=='gone'&&l.cause!=='forget'&&l.miss>=2&&!l.asked&&chance(.12)){l.asked=true;const k=await ask(`${l.name} 손님이 채무조정을 요청했습니다. 밀린 돈 ${won(owed(l))}, 남은 원금 ${man(l.bal)}입니다. 10영업일 안에 답해야 합니다.`,[{t:'채무조정을 받아들인다',d:'이자를 3분의 1 낮추고 24개월로 다시 나눔'},{t:'이유 없이 거절한다'}],{ref:['workout'],cancel:false});if(k===0){await restructure(l);msg.push(`${l.name} 채무조정`)}else await punish([['workout',`채무조정 요청을 이유 없이 거절 (${l.name})`]])}
+    else if(l.miss>12)writeOff(l,'1년 넘게 연체, 세금 비용으로는 인정 안 됨'),msg.push(`${l.name} 손실 처리`)}}}
  // 기한을 넘긴 신고
- if(m===8||m===2){const k=m===8?y+'-1':(y-1)+'-2',e=m===8?dayOf(y,7,1):dayOf(y,1,1);if(S.reg!=null&&S.reg<e&&!S.reports[k]){S.reports[k]='미제출';await fine('report','A','반기 보고서 미제출')}}
+ if(m===8||m===2){const k=m===8?y+'-1':(y-1)+'-2',e=m===8?dayOf(y,7,1):dayOf(y,1,1);if(S.reg!=null&&S.reg<e&&!S.reports[k]){S.reports[k]='미제출';await punish([['report','반기 보고서 미제출']])}}
  if(m===4||m===6){const p=y-1,b=S.books[p],k=m===4?'eduTax':'incTax';if(b&&((b.int||0)+(b.fee||0))&&S[k][p]==null){const v=Math.ceil((m===4?eduTax(p):incomeTax(p))*1.2);S[k][p]=v;spend('tax',v);S.viol.push({d:S.day,t:(m===4?'교육세':'종합소득세')+' 기한 내 미신고'});log(`세금 ${won(v)} (가산세 포함)`);await say(`${m===4?'교육세':'종합소득세'} 신고 기한을 넘겼습니다. 무신고 가산세 20%를 더해 ${won(v)}을 냈습니다.`)}}
- if(S.changeDue&&S.day>S.changeDue){S.changeDue=null;await fine('change','B','변경등록 지연')}
+ if(S.changeDue&&S.day>S.changeDue){S.changeDue=null;await punish([['change','15일 안에 변경등록을 하지 않음']])}
  if(open())await risks();
  // 자본과 실적
  const nw=worth();if(S.reg!=null){if(nw<MIN){if(S.low==null){S.low=S.day;await say(`순자산이 ${won(nw)}으로 1억원 아래입니다.\n\n6개월 안에 다시 채우지 못하면 등록취소 사유가 됩니다. 은행에서 내 돈을 더 넣을 수 있습니다.`)}else if(S.day-S.low>183)end('capital','순자산 미달로 등록취소',`순자산이 6개월 넘게 1억원에 못 미쳤습니다. 지금 순자산은 ${won(nw)}입니다.\n\n떼인 돈과 월세, 생활비가 모두 순자산을 깎습니다.`)}else S.low=null;
@@ -232,29 +296,36 @@ async function monthly(){const c=date(),m=c.getUTCMonth()+1,y=c.getUTCFullYear()
  await need();hud()}
 async function risks(){
  for(const l of S.loans){if(l.st==='bad')continue;
-  if(l.over&&chance(.12)){const r=Math.min(l.paid,l.over);l.over=0;spend('refund',r);l.rate=Math.min(l.rate,20);await strike(`법정 상한 연 20%를 넘긴 이자 (${l.name}). 받은 초과분 ${won(r)}도 돌려줍니다.`)}
-  else if(l.broker&&chance(.07)){l.broker=false;await strike(`미등록 중개업자를 거친 대출 (${l.name})`)}
-  else if(l.sloppy&&chance(.03)){l.sloppy=false;const n=await fine('contract','A',`계약서 자필 기재 누락 (${l.name})`);await halt(n>1?182:91,'계약서 위반')}}
- if(S.ad.budget&&S.ad.style==='miss'&&chance(.15)){S.ad.style='ok';const n=await fine('ad','A','광고 필수사항 누락');await halt(n>1?182:91,'광고 위반')}
- if(S.ad.budget&&S.ad.style==='fake'&&chance(.25)){S.ad.style='ok';await strike('정부 지원 대출로 오인하게 하는 광고')}
- if(S.lent&&chance(.3)){S.lent=false;await strike('등록증을 남에게 빌려준 명의대여')}
- if(chance(.045)){const k=await ask('구청 점검반이 사무실에 왔습니다. 계약서 원본, 소득서류, 게시물을 보여 달라고 합니다.',[{t:'점검에 응한다'},{t:'돌려보낸다',d:'지금은 바쁘다고 거절합니다'}],{ref:['inspect','case-refuse','fine-table'],cancel:false});
-  if(k===1){await fine('refuse','C','점검 거부');await halt(91,'점검 거부');return}
-  const bad=[];if(!S.sign)bad.push(['sign','B','게시 의무 누락']);if(S.loans.some(l=>l.noDocs))bad.push(['docs','B','소득서류 미수령']);if(S.loans.some(l=>l.sloppy))bad.push(['contract','A','계약서 자필 기재 누락']);S.loans.forEach(l=>{l.noDocs=l.sloppy=false});
-  if(!bad.length){log('구청 점검 통과');await say('서류와 게시물이 모두 갖춰져 있습니다. 지적 사항 없이 점검이 끝났습니다.')}for(const b of bad){await fine(...b);if(b[1]==='A')await halt(91,'계약서 위반')}}}
+  if(l.over&&chance(.12)){const r=Math.min(l.paid,l.over);l.over=0;spend('refund',r);l.rate=Math.min(l.rate,20);await punish([['rate',`법정 상한 연 20%를 넘긴 이자 (${l.name}). 받은 초과분 ${won(r)}도 돌려줍니다.`]])}
+  else if(l.broker&&chance(.07)){l.broker=false;await punish([['broker',`미등록 중개업자를 거친 대출 (${l.name})`]])}
+  else if(l.sloppy&&chance(.03)){l.sloppy=false;await punish([['contract',`계약서 자필 기재 누락 (${l.name})`]])}}
+ if(S.ad.budget&&S.ad.style==='miss'&&chance(.15)){S.ad.style='ok';await punish([['ad','광고 필수사항 누락']])}
+ if(S.ad.budget&&S.ad.style==='fake'&&chance(.25)){S.ad.style='ok';await punish([['fake','정부 지원 대출로 오인하게 하는 광고']])}
+ if(S.lent&&chance(.3)){S.lent=false;await punish([['lend','등록증을 남에게 빌려준 명의대여']])}
+ if(chance(1-(1-RL.inspectYear)**(1/12))){const k=await ask('구청 점검반이 사무실에 왔습니다. 계약서 원본, 소득서류, 게시물을 보여 달라고 합니다.',[{t:'점검에 응한다'},{t:'돌려보낸다',d:'지금은 바쁘다고 거절합니다'}],{ref:['inspect','case-refuse','fine-table'],cancel:false});
+  if(k===1){await punish([['refuse','점검 거부']]);return}
+  const bad=[];if(!S.sign)bad.push(['sign','대부조건 게시 누락']);if(S.loans.some(l=>l.noDocs))bad.push(['docs','소득서류를 받지 않은 대출']);if(S.loans.some(l=>l.noAsk))bad.push(['coll','제3자 담보를 본인에게 확인하지 않음']);if(S.loans.some(l=>l.sloppy))bad.push(['contract','계약서 자필 기재 누락']);S.loans.forEach(l=>{l.noDocs=l.sloppy=l.noAsk=false});
+  if(!bad.length){log('구청 점검 통과');await say('서류와 게시물이 모두 갖춰져 있습니다. 지적 사항 없이 점검이 끝났습니다.')}else await punish(bad)}}
+const garnishable=inc=>inc<=RL.garnishFloor?0:Math.min(inc-RL.garnishFloor,inc/2);
+const saleFee=v=>v<=1e6?5000:v<=1e7?5000+(v-1e6)*.022:v<=5e7?203000+(v-1e7)*.015:v<=1e8?803000+(v-5e7)*.01:v<=3e8?1303000+(v-1e8)*.005:v<=5e8?2303000+(v-3e8)*.003:v<=1e9?2903000+(v-5e8)*.002:3903000;
+const aucCost=(v,c)=>Math.round(((Math.min(7.2e6,Math.max(29e4,(2e5+Math.max(0,v-5e7)*.0011)*.7))+(v>2e8?88000:48000))*1.1+70000+220000+saleFee(v)+70*R.court.serviceUnit+8500+c*.0024)/100)*100;
 async function court(l){const c=l.court;
- if(c.type==='order'&&!c.sued&&chance(.25)){c.sued=true;c.end=S.day+90;const f=Math.round(stamp(l.bal)*.9)+56400;spend('court',f);await say(`${l.name} 손님이 지급명령에 이의를 냈습니다. 소송으로 넘어가 비용 ${won(f)}을 더 냈고 석 달쯤 걸립니다.`);return}
- if(c.type==='auction'){if(l.collBad){writeOff(l,'담보 무효');await say(`담보 명의자가 동의한 적이 없다고 다퉈 경매가 취소됐습니다. 남의 이름으로 된 담보는 본인에게 직접 확인해야 합니다.`);return}
-  const ratio=.7+rnd()*.25,sale=l.coll.value*ratio,left=Math.max(0,sale*.985-l.coll.senior),want=l.bal+l.arr,v=Math.min(want,left);S.cash+=Math.min(c.cost,Math.max(0,left));const g0=settle(l,v);await say(`담보 집이 시세의 ${pct(ratio)}에 낙찰됐습니다. 선순위 ${man(l.coll.senior)}을 뺀 뒤 ${won(g0)}을 받았습니다.`);log(`${l.name} 경매로 ${won(g0)} 회수`);if(live(l))writeOff(l,'경매 후 잔액');return}
- const ok=chance({forget:.8,short:.6,job:.3,gone:.05}[l.cause||'short']);if(ok){const v=settle(l,(l.bal+l.arr)*(.5+rnd()*.5));log(`${l.name} 압류로 ${won(v)} 회수`);await say(`${l.name} 손님의 통장과 급여에서 ${won(v)}을 회수했습니다.`)}else await say(`판결은 받았지만 ${l.name} 손님 앞으로 된 재산이 없습니다. 이긴 재판도 돈이 되지 않을 수 있습니다.`);
- if(live(l))writeOff(l,'강제집행 후 잔액')}
+ if(c.type==='order'&&!c.sued&&chance(.25)){c.sued=true;c.end=S.day+RL.smallClaimDays;const f=Math.round(stamp(l.bal)*.9)+R.court.smallClaimUnits*R.court.serviceUnit;spend('court',f);await say(`${l.name} 손님이 지급명령에 이의를 냈습니다. 소송으로 넘어가 비용 ${won(f)}을 더 냈습니다. 소액사건은 판결까지 평균 ${RL.smallClaimDays}일 걸립니다.`);return}
+ if(c.type==='auction'){if(l.collBad){await say('담보 명의자가 동의한 적이 없다고 다퉈 경매가 취소됐습니다. 남의 이름으로 된 담보는 본인에게 직접 확인해야 합니다.');writeOff(l,'담보 무효',true);return}
+  c.fail=c.fail||0;if(!chance(RL.auctionSold)&&c.fail<4){c.fail++;c.end=S.day+30;log(`${l.name} 담보 경매 ${c.fail}번째 유찰`);if(c.fail===1)await say(`담보 집이 유찰됐습니다. 전국 아파트 낙찰률은 ${pct(RL.auctionSold)}입니다. 한 달쯤 뒤에 더 낮은 값으로 다시 나옵니다.`);return}
+  const ratio=RL.auctionRatio+.1-c.fail*.05+rnd()*.04-.02,left=Math.max(0,l.coll.value*ratio-l.coll.senior),back=Math.min(c.cost,left);S.cash+=back;book('court',-back);const g0=settle(l,Math.min(l.bal+l.arr,left-back));await say(`담보 집이 시세의 ${pct(ratio)}에 낙찰됐습니다. 선순위 ${man(l.coll.senior)}이 먼저 나가고, 미리 낸 경매 비용 ${won(back)}과 빚 ${won(g0)}을 받았습니다.`);log(`${l.name} 경매로 ${won(g0)} 회수`);if(live(l))writeOff(l,'경매 후 잔액',true);return}
+ const inc=l.cause==='job'||l.cause==='gone'?0:(l.income||25e5),m=garnishable(inc);
+ if(m<1e4){await say(`${c.type==='order'&&!c.sued?'지급명령이 확정됐습니다.':'판결을 받았습니다.'} 하지만 ${inc?`월급이 ${man(inc)}이라 압류할 수 있는 돈이 없습니다. 월 250만원까지는 압류가 금지됩니다.`:`${l.name} 손님에게 급여도 재산도 없습니다.`}\n\n이긴 재판도 돈이 되지 않을 수 있습니다.`);writeOff(l,'강제집행 불능',true);return}
+ const f=3600+6*R.court.serviceUnit;spend('court',f);l.st='garn';l.garn=m;log(`${l.name} 급여 압류 시작 (월 ${won(m)})`);await say(`급여를 압류했습니다. 비용은 ${won(f)}입니다. 월급 ${man(inc)} 가운데 ${won(m)}까지 매달 받을 수 있습니다.`)}
 async function expire(){if(!S.renewed)end('expired','등록 만료','갱신 신청 기한을 놓쳐 등록이 끝났습니다. 만료 3개월 전부터 1개월 전까지 신청해야 합니다.');S.renewed=false;S.tips.renew=0;S.expire=dayOf(date().getUTCFullYear()+3,date().getUTCMonth()+1,date().getUTCDate());S.cleared=true;jingle([523,659,784,1046,1318]);log('3년 등록 갱신 성공');await say('3년을 버티고 등록을 갱신했습니다. 목표 달성입니다.\n\n성적표를 확인하세요. 계속 운영할 수도 있습니다.');await report('3년 갱신 성공')}
 
 // ── 상담 손님
-const BASE=[.002,.003,.006,.010,.016,.022,.028,.035],OK2=[.9,.8,.6,.3,.12,.05,.02,.01],BANDLOW=[901,801,701,601,501,401,301,200],SUR='김이박최정강조윤장임한오서신권황안송류홍'.split('');
-function customer(){const r=rnd(),b=r<.02?0:r<.07?1:r<.2?2:r<.45?3:r<.7?4:r<.86?5:r<.95?6:7,age=ri(21,74),income=ri(15,42)*1e5,dti=.05+rnd()*.55,coll=chance(.2)&&age>30,k=rnd(),kind=coll?(k<.25?'third':'plain'):k<.08?'fraud':k<.2?'broker':'plain';
- const look=LOOKS();if(age>58){look.h='#b9b3ac';look.old=1}const c={name:pick(SUR)+'○○',age,income,band:b,score:Math.min(950,BANDLOW[b]+ri(0,90)),dti,del:b<3?0:ri(0,b>4?3:1),kind,look,patience:4,purpose:pick(['병원비','가게 재료비','전세 이사비','카드값 막기','자녀 학비','차 수리비','밀린 월세']),seen:{}};
- if(coll){const v=ri(15,40)*1e7,s=Math.round(v*(.35+rnd()*.4)/1e7)*1e7;c.coll={value:v,senior:s};c.want=ri(2,6)*5e6}else c.want=pick([1,2,2,3,3,4,5,5,6,7,8,10])*1e6;
+const BASE=[0.0052,0.0078,0.0156,0.0260,0.0416,0.0572,0.0728,0.0910],OK2=[.9,.8,.6,.3,.12,.05,.02,.01],BANDLOW=[901,801,701,601,501,401,301,200],SUR='김이박최정강조윤장임한오서신권황안송류홍'.split('');
+const pickW=a=>{let x=rnd()*a.reduce((t,v)=>t+v[1],0);for(const [v,w] of a){if(x<w)return v;x-=w}return a[0][0]};
+/* 신용점수: 상위 10곳의 2026년 상반기 신규대출 분포(900점 이상 9.1%, 800점대 8.0%, 600~799점 53.6%, 599점 이하 29.3%). 소득: 서울회생법원 개인회생 신청자 분포 */
+function customer(){const b=pickW([[0,9.1],[1,8],[2,22],[3,31.6],[4,17],[5,8],[6,3],[7,1.3]]),age=ri(21,74),income=pickW([[12,4],[17,25],[22,28.7],[27,18.5],[36,23.7]])*1e5+ri(-4,4)*5e4,dti=.05+rnd()*.5,coll=chance(.2)&&age>30,k=rnd(),kind=coll?(k<.25?'third':'plain'):k<.05?'fraud':k<.15?'broker':'plain';
+ const look=LOOKS();if(age>58){look.h='#b9b3ac';look.old=1}const c={name:pick(SUR)+'○○',age,income,band:b,score:Math.min(950,BANDLOW[b]+ri(0,90)),dti,del:b<3?0:ri(0,b>4?3:1),kind,look,patience:4,purpose:pickW([['생활비',55],['밀린 월세',9],['병원비',9],['다른 대출 갚기',9.9],['가게 운영비',9.5],['이사비',7.6]]),seen:{}};
+ if(coll){const v=ri(15,40)*1e7,s=Math.round(v*(.35+rnd()*.4)/1e7)*1e7;c.coll={value:v,senior:s};c.want=ri(2,6)*5e6}else c.want=pick([2,3,3,4,5,5,5,6,7,8,9,12])*1e6;
  const sv=MK.sectors.savings.rates[b],cd=MK.sectors.card.rates[b];c.alt=chance(OK2[b])?Math.min(19.9,Math.round((Math.min(sv??99,cd??99)+(rnd()*3-1.5))*10)/10):null;return c}
 const risk=(c,m)=>c.kind==='fraud'?.35:Math.min(.3,BASE[c.band]*(1+Math.max(0,c.dti+m/c.income-.35)*3)*(1+c.del*.5)*(c.coll?.7:1));
 function card(c){const s=c.seen,i=[`${c.age}세, ${c.purpose}`,`원하는 돈 ${man(c.want)}`];if(s.inc)i.push(`월소득 ${man(c.income)}`);if(s.cred){i.push(`신용점수 ${c.score}점, 연체이력 ${c.del}번`,`빚 갚는 돈이 소득의 ${Math.round(c.dti*100)}%`)}if(s.coll&&c.coll)i.push(`집 ${man(c.coll.value)}, 선순위 ${man(c.coll.senior)}`);scene.title=`${c.name} 손님`;scene.info=i;scene.bar=c.patience/4;scene.barName='인내심'}
@@ -269,14 +340,14 @@ async function encounter(forced){
   const k=await ask('무엇을 할까요?',[{t:'소득 서류 받기',d:c.seen.inc?'확인함':'급여명세, 소득금액증명'},{t:'신용과 빚 확인',d:c.seen.cred?'확인함':'신용점수, 연체, 갚는 돈'},{t:'담보와 경로 확인',d:c.seen.coll?'확인함':'무엇을 맡기는지, 누구 소개인지'},{t:'조건 제시하기'},{t:'정중히 거절하기'}],{ref:['afford','fin-compete','illegal-broker','coll-own','pl-limit'],cancel:false});
   if(k===0){if(!c.seen.inc)c.patience--;c.seen.inc=1;card(c);await say(c.kind==='fraud'?`월소득 ${man(c.income)}이라는 급여명세를 받았습니다.\n${c.fr===undefined&&(c.fr=chance(.75))||c.fr?'그런데 회사 전화번호가 없는 번호이고 글씨체가 줄마다 다릅니다.':'서류는 깔끔해 보입니다.'}`:`월소득 ${man(c.income)}을 서류로 확인했습니다.`)}
   else if(k===1){if(!c.seen.cred)c.patience--;c.seen.cred=1;card(c);const b=MK.bands[c.band],s=MK.sectors;await say(`신용점수 ${c.score}점(${b})입니다. 다른 빚으로 매달 소득의 ${Math.round(c.dti*100)}%를 갚고 있습니다.\n\n이 점수대 평균금리는 은행 ${s.bank.rates[c.band]??'자료 없음'}%, 저축은행 ${s.savings.rates[c.band]??'자료 없음'}%입니다.\n(금융상품한눈에 ${MK.disclosed})\n\n${c.alt?`손님: "저축은행 한 곳에서 연 ${c.alt}%로 된다고는 했어요."`:'손님: "은행이랑 저축은행은 다 안 된대요."'}`)}
-  else if(k===2){if(!c.seen.coll)c.patience--;c.seen.coll=1;card(c);if(c.kind==='broker')await say('손님: "소개해 준 분한테 수수료를 벌써 드렸어요. 등록된 중개업자인지는 몰라요."\n\n등록된 중개업체 목록에 없는 이름입니다.');else if(c.coll){await say(`담보는 시세 ${man(c.coll.value)}인 집이고 앞선 빚이 ${man(c.coll.senior)}입니다.\n\n시세의 80%에 낙찰된다면 내 몫으로 남는 돈은 ${man(Math.max(0,c.coll.value*.8-c.coll.senior))}입니다.`+(c.kind==='third'?'\n\n등기부를 보니 집 주인이 손님의 어머니입니다.':''));if(c.kind==='third'&&!c.asked){const a=await ask('집 주인에게 어떻게 확인할까요?',[{t:'어머니에게 직접 확인한다'},{t:'손님 말을 믿는다'}],{ref:['coll-own'],cancel:false});c.asked=a===0?(chance(.5)?'yes':'no'):'skip';if(a===0)await say(c.asked==='yes'?'어머니가 담보 제공에 동의한다고 확인해 주었습니다.':'어머니: "그런 얘기 들은 적 없어요."\n담보로 쓸 수 없습니다.');if(c.asked==='no')c.coll=null}}else await say('담보는 없습니다. 소개받은 중개업자 없이 직접 찾아왔습니다.')}
+  else if(k===2){if(!c.seen.coll)c.patience--;c.seen.coll=1;card(c);if(c.kind==='broker')await say('손님: "소개해 준 분한테 수수료를 벌써 드렸어요. 등록된 중개업자인지는 몰라요."\n\n등록된 중개업체 목록에 없는 이름입니다.');else if(c.coll){await say(`담보는 시세 ${man(c.coll.value)}인 집이고 앞선 빚이 ${man(c.coll.senior)}입니다.\n\n전국 평균인 시세의 ${pct(RL.auctionRatio)}에 낙찰된다면 내 몫으로 남는 돈은 ${man(Math.max(0,c.coll.value*RL.auctionRatio-c.coll.senior))}입니다.`+(c.kind==='third'?'\n\n등기부를 보니 집 주인이 손님의 어머니입니다.':''));if(c.kind==='third'&&!c.asked){const a=await ask('집 주인에게 어떻게 확인할까요?',[{t:'어머니에게 직접 확인한다'},{t:'손님 말을 믿는다'}],{ref:['coll-own'],cancel:false});c.asked=a===0?(chance(.5)?'yes':'no'):'skip';if(a===0)await say(c.asked==='yes'?'어머니가 담보 제공에 동의한다고 확인해 주었습니다.':'어머니: "그런 얘기 들은 적 없어요."\n담보로 쓸 수 없습니다.');if(c.asked==='no')c.coll=null}}else await say('담보는 없습니다. 소개받은 중개업자 없이 직접 찾아왔습니다.')}
   else if(k===4){await say(c.kind==='fraud'||c.kind==='broker'?'거절했습니다. 잘한 결정입니다.':'손님을 돌려보냈습니다.');log(`${c.name} 상담 거절`);await pass(1);return}
   else if(k===3&&await offer(c))return}}
 async function offer(c){
  const top=Math.floor(Math.min(S.cash,Math.max(c.want*1.5,3e6))/5e5)*5e5;if(top<5e5){await say('빌려줄 현금이 없습니다.');return false}
  const amt=await num('얼마를 빌려줄까요?',{val:Math.min(top,c.want),min:5e5,max:top,step:5e5,fmt:man,note:v=>v>worth()*.1?'내 순자산의 10%를 넘습니다. 한 사람에게 몰리면 위험합니다.':`빌려준 뒤 현금 ${man(S.cash-v)}`});if(amt==null)return false;
  const tk=await ask('몇 달에 나눠 갚게 할까요?',['12개월','24개월','36개월'],{ref:['afford']});if(tk<0)return false;const term=[12,24,36][tk];
- const rate=await num('연 이자율은 얼마로 할까요?',{val:18,min:5,max:24,step:.5,fmt:v=>'연 '+v.toFixed(1)+'%',note:v=>`매달 ${won(pay(amt,v,term))}`+(c.seen.inc?` (소득의 ${Math.round(pay(amt,v,term)/c.income*100)}%)`:'')+`\n대부업 평균 ${MK.lender.avg}%, 대형사 신용 ${MK.lender.bigCredit}%, 법정 상한 ${MK.lender.cap}%`+(v>20?'\n상한을 넘었습니다. 불법입니다.':'')});if(rate==null)return false;
+ const rate=await num('연 이자율은 얼마로 할까요?',{val:18,min:5,max:24,step:.5,fmt:v=>'연 '+v.toFixed(1)+'%',note:v=>`매달 ${won(pay(amt,v,term))}`+(c.seen.inc?` (소득의 ${Math.round(pay(amt,v,term)/c.income*100)}%)`:'')+`\n대부업 전체 평균 ${MK.lender.avg}%, 새 신용대출 평균 ${RL.newRate}%, 법정 상한 ${MK.lender.cap}%`+(v>20?'\n상한을 넘었습니다. 불법입니다.':'')});if(rate==null)return false;
  const fk=await ask('돈을 줄 때 수수료를 미리 뗄까요?',[{t:'떼지 않는다'},{t:'2%를 뗀다',d:won(amt*.02)},{t:'5%를 뗀다',d:won(amt*.05)}],{ref:['rate-pre','rate-exclude']});if(fk<0)return false;
  const fee=amt*[0,.02,.05][fk],m=pay(amt,rate,term),e=eff(amt-fee,m,term);
  if(e>CAP+.0005){const k=await ask(`손님이 실제로 받는 ${won(amt-fee)} 기준으로 계산하면 실제 이자율이 연 ${pct(e)}입니다. 법정 상한 20%를 넘습니다.`,[{t:'조건을 다시 정한다'},{t:'그대로 진행한다'}],{ref:['rate','rate-pre','rate-break']});if(k!==1)return false}
@@ -285,35 +356,37 @@ async function offer(c){
  if(c.seen.inc&&c.seen.cred&&c.dti+m/c.income>.6){const k=await ask(`이 대출까지 합치면 손님은 소득의 ${Math.round((c.dti+m/c.income)*100)}%를 빚 갚는 데 씁니다. 갚을 능력을 넘는 대출은 금지됩니다.`,[{t:'조건을 다시 정한다'},{t:'그대로 진행한다'}],{ref:['afford']});if(k!==1)return false}
  if(c.alt&&rate>c.alt+.5){c.patience-=2;card(c);await say(`손님: "저축은행이 연 ${c.alt}%인데 여기는 더 비싸네요."`);return false}
  if(amt<c.want*.5&&!chance(.4)){c.patience--;card(c);await say('손님: "그 돈으로는 부족해요."');return false}
- if(!chance(Math.min(.98,1-(rate-13.6)*.02))){c.patience--;card(c);await say('손님: "이자가 부담스러운데 조금만 낮춰 주세요."');return false}
+ if(!chance(c.alt?Math.min(.97,.97-Math.max(0,rate-c.alt+2)*.1):.96)){c.patience--;card(c);await say('손님: "이자가 부담스러운데 조금만 낮춰 주세요."');return false}
  const ck=await ask('손님이 조건을 받아들였습니다. 계약서를 어떻게 쓸까요?',[{t:'손님이 직접 적고 설명한다',d:'금액, 이자율, 기간, 연체이자율을 자필로'},{t:'내가 대신 적고 서명만 받는다',d:'빨리 끝납니다'}],{ref:['contract','handwrite','contract-items','keep-docs'],cancel:false});
- const l={id:S.nid++,name:c.name,look:c.look,age0:c.age,kind:c.kind,prin:amt,bal:amt,rate,term,pay:m,age:0,start:S.day,last:S.day,st:'ok',miss:0,missP:0,arr:0,paid:0,pd:risk(c,m),coll:c.coll||null,collBad:c.kind==='third'&&c.asked!=='yes',score:c.score,calls:[],cause:null};
- if(e>CAP+.0005)l.over=Math.round(amt*(e-CAP)*term/24)+1;if(c.kind==='broker')l.broker=true;if(ck===1)l.sloppy=true;if(noDocs)l.noDocs=true;
+ const l={id:S.nid++,name:c.name,look:c.look,income:c.income,age0:c.age,kind:c.kind,prin:amt,bal:amt,rate,term,pay:m,age:0,start:S.day,last:S.day,st:'ok',miss:0,missP:0,arr:0,paid:0,pd:risk(c,m),coll:c.coll||null,collBad:c.kind==='third'&&c.asked!=='yes',score:c.score,calls:[],cause:null};
+ if(e>CAP+.0005)l.over=Math.round(amt*(e-CAP)*term/24)+1;if(c.kind==='broker')l.broker=true;if(ck===1)l.sloppy=true;if(noDocs)l.noDocs=true;if(c.kind==='third'&&c.asked!=='yes')l.noAsk=true;
  S.cash-=amt-fee;if(fee)book('fee',fee);S.loans.push(l);S.lastLoan=S.day;log(`${c.name}에게 ${won(amt)} 대출 (연 ${rate}%, ${term}개월)`);jingle([523,784]);await say(`${won(amt-fee)}을 보냈습니다. 매달 1일에 ${won(m)} 정도가 들어옵니다.`);await pass(1);return true}
 
 // ── 연체 관리
+async function restructure(l){const r=Math.round(l.rate/3*2*10)/10,back=l.arr;l.term=24;l.age=0;l.rate=r;l.arr=0;l.pay=pay(l.bal,r,24);l.pd=Math.max(.008,l.pd*.8);l.miss=0;l.missP=0;l.st='ok';l.cause=null;l.known=false;log(`${l.name} 채무조정 (연 ${r}%, 24개월)`);await say(`합의했습니다. 밀린 이자 ${won(back)}은 받지 않기로 했고, 연 ${r}%로 매달 ${won(l.pay)}씩 갚습니다.`)}
 const CALL={forget:'"아, 깜빡했네요. 바로 보낼게요."',short:'"월급이 늦어져서요. 조금만 기다려 주세요."',job:'"일을 그만두게 됐어요. 지금은 방법이 없네요."',gone:'없는 번호라는 안내가 나옵니다.'};
 async function collect(l){scene={bg:'phone',look:{...l.look,mood:'bad'}};
  for(;;){if(l.st!=='late')return;l.calls=l.calls.filter(d=>S.day-d<7);scene.title=`${l.name} 연체 ${l.miss}개월째`;scene.info=[`밀린 돈 ${won(owed(l))}`,`남은 원금 ${man(l.bal)}`,`이번 7일 연락 ${l.calls.length}번 / ${R.collection.contactsPer7Days}번`];if(l.known)scene.info.push({forget:'사정: 깜빡함',short:'사정: 일시적 부족',job:'사정: 실직',gone:'사정: 연락 두절'}[l.cause]);scene.bar=null;
-  const k=await ask('어떻게 할까요?',[{t:'낮에 전화한다',d:'하루가 지나갑니다'},{t:'밤 10시에 전화한다',d:'집에 있을 시간입니다'},{t:'가족에게 전화한다',d:'대신 갚아 달라고 합니다'},{t:'채무조정을 제안한다',d:'이자를 낮추고 기간을 늘립니다'},{t:'법원 절차를 밟는다',d:'3개월 이상 연체부터'},{t:'그만둔다'}],{ref:['col-7','col-time','col-family','col-who','workout','accel','order','small','rehab']});
+  const k=await ask('어떻게 할까요?',[{t:'낮에 전화한다',d:'하루가 지나갑니다'},{t:'밤 10시에 전화한다',d:'집에 있을 시간입니다'},{t:'가족에게 전화한다',d:'대신 갚아 달라고 합니다'},{t:'채무조정을 제안한다',d:'이자를 낮추고 기간을 늘립니다'},{t:'법원 절차를 밟는다',d:'두 달 이상 밀리고 대출금의 10%를 넘으면'},{t:'그만둔다'}],{ref:['col-7','col-time','col-family','col-who','workout','accel','order','small','rehab']});
   if(k===-1||k===5)return;
-  if(k===0){if(l.calls.length>=R.collection.contactsPer7Days){const a=await ask('이미 7일 동안 7번 연락했습니다. 한 번 더 하면 추심총량제를 어깁니다.',['전화를 내려놓는다','그래도 전화한다'],{ref:['col-7']});if(a!==1)continue;if(chance(.5)){await fine('col7','C','7일 7회를 넘긴 추심 연락');continue}}
+  if(k===0){if(l.calls.length>=R.collection.contactsPer7Days){const a=await ask('이미 7일 동안 7번 연락했습니다. 한 번 더 하면 추심총량제를 어깁니다.',['전화를 내려놓는다','그래도 전화한다'],{ref:['col-7']});if(a!==1)continue;if(chance(.5)){await punish([['col7','7일 7회를 넘긴 추심 연락']]);continue}}
    l.calls.push(S.day);l.known=true;const n=l.calls.length;await say(`나: "${S.name}의 대표입니다. 이번 달 상환금 때문에 전화드렸습니다."\n\n${CALL[l.cause]}`);if(chance({forget:.8,short:.28,job:.05,gone:0}[l.cause]/Math.sqrt(n))){const v=cure(l);log(`${l.name} 연체 ${won(v)} 회수`);jingle([659,880]);await say(`밀린 돈 ${won(v)}이 들어왔습니다.`);await pass(1);return}await pass(1)}
   else if(k===1||k===2){l.calls.push(S.day);const a=await ask(k===1?'밤 9시부터 아침 8시 사이의 추심 연락은 불법입니다.':'가족에게 빚을 알리는 것은 불법입니다.',['하지 않는다','그래도 한다'],{ref:[k===1?'col-time':'col-family','stop-table']});if(a!==1){l.calls.pop();continue}
-   if(chance(.35)){const v=cure(l);await say(`겁을 먹은 손님이 ${won(v)}을 보냈습니다. 하지만 통화가 녹음됐을 수 있습니다.`)}else await say('통화는 됐지만 돈은 들어오지 않았습니다.');if(chance(.55))await strike(k===1?'밤 시간 추심 연락':'가족에게 채무를 알린 추심');await pass(1);return}
+   if(chance(.35)){const v=cure(l);await say(`겁을 먹은 손님이 ${won(v)}을 보냈습니다. 하지만 통화가 녹음됐을 수 있습니다.`)}else await say('통화는 됐지만 돈은 들어오지 않았습니다.');if(chance(.55))await punish([['collect',k===1?'밤 시간 추심 연락':'가족에게 대신 갚으라고 한 추심']]);await pass(1);return}
   else if(k===3){const a=await ask('밀린 이자를 원금에 합치고 이자율을 3분의 1 낮춰 24개월로 다시 나눕니다. 받는 이자는 줄지만 회복할 가능성이 커집니다.',['제안한다','그만둔다'],{ref:['workout']});if(a!==0)continue;if(l.cause==='gone'){l.known=true;await say('연락이 닿지 않아 제안할 수 없습니다.');continue}if(l.cause==='job'&&chance(.4)){l.known=true;await say('손님: "소득이 없어서 그 조건도 어려워요."');await pass(3);continue}
-   const r=Math.round(l.rate/3*2*10)/10;book('int',0);l.bal+=0;l.term=24;l.age=0;l.rate=r;const back=l.arr;l.arr=0;l.waived=back;l.pay=pay(l.bal,r,24);l.pd=Math.max(.008,l.pd*.8);l.miss=0;l.missP=0;l.st='ok';l.cause=null;l.known=false;log(`${l.name} 채무조정 (연 ${r}%, 24개월)`);await say(`합의했습니다. 밀린 이자 ${won(back)}은 받지 않기로 했고, 연 ${r}%로 매달 ${won(l.pay)}씩 갚습니다.`);await pass(3);return}
-  else if(k===4){if(l.miss<3){await say('아직 이릅니다. 3개월 이상 연체되면 진행할 수 있습니다.');continue}if(await sue(l))return}}}
+await restructure(l);await pass(3);return}
+  else if(k===4){if(l.miss<2||owed(l)<=l.prin*.1){await say('아직 기한의 이익이 살아 있습니다. 대부거래표준약관은 두 번 이상 연속으로 밀리고 그 금액이 대출금의 10분의 1을 넘어야 남은 원금까지 청구할 수 있게 합니다.');continue}if(await sue(l))return}}}
 const stamp=v=>v<1e7?v*.005:v*.0045+5000;
 async function sue(l){const v=l.bal+l.arr,a=Math.ceil(stamp(v)*.1*.9/100)*100+R.court.paymentOrderUnits*R.court.serviceUnit*2,b=Math.ceil(stamp(v)*.9/100)*100+R.court.smallClaimUnits*R.court.serviceUnit;
- const home=l.coll&&l.coll.value<=6e8;const k=await ask(`청구할 돈은 ${won(v)}입니다. 어떤 절차로 할까요?`,[{t:'지급명령',d:`비용 ${won(a)}, 두 달쯤. 이의하면 소송`},{t:'소액사건재판',d:`비용 ${won(b)}, 석 달 반쯤`},l.coll?{t:'담보 집 경매',d:`예납금 300만원(가정), ${home?'14개월쯤':'9개월쯤'}`}:null],{ref:['order','small','small-cost','house-auc','accel']});if(k<0)return false;
+ const home=l.coll&&l.coll.value<=6e8,ac2=l.coll?aucCost(l.coll.value,v):0;const k=await ask(`청구할 돈은 ${won(v)}입니다. 어떤 절차로 할까요?`,[{t:'지급명령',d:`비용 ${won(a)}, 두 달쯤. 이의하면 소송`},{t:'소액사건재판',d:`비용 ${won(b)}, 판결까지 평균 ${RL.smallClaimDays}일`},l.coll?{t:'담보 집 경매',d:`미리 내는 비용 ${won(ac2)}, ${home?'14개월 넘게':'8개월 넘게'}`}:null],{ref:['order','small','small-cost','garnish','auc-cost','house-auc','accel']});if(k<0)return false;
  if(k===1&&v>R.court.smallClaimMax){await say('3,000만원이 넘어 소액사건으로 할 수 없습니다.');return false}
  const n=await ask('남은 원금까지 한꺼번에 청구하려면 기한이익 상실을 먼저 알려야 합니다.',[{t:'등기우편으로 예고한다',d:'10영업일을 기다립니다'},{t:'예고 없이 바로 신청한다'}],{ref:['accel'],cancel:false});
- const cost=[a,b,3e6][k];if(S.cash<cost){await say('비용을 낼 현금이 모자랍니다.');return false}spend('court',cost);if(n===1){await say(`법원이 예고 통지가 없었다며 받아 주지 않았습니다. 비용 ${won(cost)}만 나갔습니다.`);log(`${l.name} 신청 각하`);return true}
- l.st='court';l.court={type:['order','small','auction'][k],end:S.day+14+[50,95,home?420:270][k],cost:k===2?cost:0};log(`${l.name} ${['지급명령','소액사건','경매'][k]} 신청`);await say('예고 통지를 보내고 법원에 신청했습니다. 결과가 나오면 월말 결산 때 알려 드립니다.');await pass(1);return true}
+ const cost=[a,b,ac2][k];if(S.cash<cost){await say('비용을 낼 현금이 모자랍니다.');return false}spend('court',cost);if(n===1&&k===2)await punish([['auction',`경매 예정을 알리지 않고 신청 (${l.name})`]]);else if(n===1){await say(`법원이 예고 통지가 없었다며 받아 주지 않았습니다. 비용 ${won(cost)}만 나갔습니다.`);log(`${l.name} 신청 각하`);return true}
+ l.st='court';l.court={type:['order','small','auction'][k],end:S.day+14+[50,RL.smallClaimDays,home?408:228][k],cost:k===2?cost:0};log(`${l.name} ${['지급명령','소액사건','경매'][k]} 신청`);await say('예고 통지를 보내고 법원에 신청했습니다. 결과가 나오면 월말 결산 때 알려 드립니다.');await pass(1);return true}
 
 // ── 건물
 async function loop(text,make){for(;;){const o=make().filter(Boolean),k=await ask(typeof text==='function'?text():text,[...o,'나가기'],{});if(k<0||k===o.length)return;if(await o[k].f()===true)return}}
+const RENT=RL.rentPerM2*RL.officeM2;
 const PLACE={
 '집':()=>loop(()=>`${ymd()} 집입니다. 쉬면 날짜가 지나갑니다.`,()=>[{t:'하루 쉬기',f:()=>pass(1)},{t:'일주일 쉬기',f:()=>pass(7)},{t:'다음 달 1일까지 쉬기',d:'이자가 들어오고 월말 결산을 합니다',f:()=>{const c=date();return pass(dayOf(c.getUTCFullYear(),c.getUTCMonth()+2,1)-S.day)}},{t:'장부 보기',f:ledger}]),
 '도서관':async()=>{await say('대부업 창업 DB를 찾아볼 수 있는 곳입니다.');await dbPanel()},
@@ -321,8 +394,8 @@ const PLACE={
  {t:'대부업 교육 받기',d:`${won(R.fees.education)}, 2주`,f:async()=>{if(S.edu&&S.edu.done+183>=S.day&&!(renewOpen()&&S.edu.done<S.expire-183)){await say('이미 유효한 이수증이 있거나 교육 중입니다.');return}const k=await ask('온라인 강의와 집합교육을 듣습니다. 비용은 2025년 안내 기준이라 실제로는 협회에 확인해야 합니다.',['신청한다','나중에'],{ref:['edu','edu-cost']});if(k!==0)return;S.edu={done:S.day+14};spend('setup',R.fees.education,'대부업 교육비');await pass(14)}},
  S.bond?null:{t:'보증금 준비하기',d:'공제 가입 또는 1,000만원 예탁',f:async()=>{const k=await ask('손해배상 책임을 보장할 방법을 고르세요.',[{t:'협회 공제에 가입한다',d:`6년 공제료 ${won(R.bond.mutualFee6y)}, 돌려받지 못합니다`},{t:'1,000만원을 예탁한다',d:'내 돈으로 남지만 빌려줄 수 없습니다'}],{ref:['bond','bond-cost','bond-after']});if(k===0){S.bond='mutual';spend('setup',R.bond.mutualFee6y,'공제료');await say('공제증서를 받았습니다.')}else if(k===1){S.bond='cash';S.cash-=R.bond.sido;log('보증금 1,000만원 예탁');await say('예탁증서를 받았습니다.')}}},
  {t:'협회 가입 물어보기',f:()=>say('개인 시·도 등록은 협회 가입이 선택입니다. 법인은 가입해야 합니다.')}]),
-'부동산':()=>loop(()=>S.office?`지금 사무실: ${S.office.name}`:'영업소로 쓸 사무실을 찾으시나요?',()=>{const mk=(name,dep,rent,fee,type,d)=>({t:name,d,f:async()=>{if(S.apply){await say('등록 심사 중에는 사무실을 바꿀 수 없습니다.');return}if(S.office&&S.office.type===type){await say('이미 쓰고 있는 사무실입니다.');return}const old=S.office?S.office.dep:0;if(S.cash+old<dep+fee){await say('현금이 모자랍니다.');return}const k=await ask(`${name}\n보증금 ${man(dep)}, 월세 ${man(rent)}, 중개보수와 잡비 ${man(fee)}\n\n계약할까요?`,['계약한다','다시 생각한다'],{ref:['office','office-share','office-sub','news-office']});if(k!==0)return;S.cash+=old-dep;S.office={name,dep,rent,type};spend('setup',fee,name+' 계약 비용');if(S.reg!=null){S.changeDue=S.day+15;await say('사무실을 옮겼습니다. 15일 안에 구청에 변경등록을 해야 합니다.')}else await say('계약했습니다. 등록 신청 때 임대차계약서를 냅니다.');await pass(1)}});
- return [mk('작은 상가 사무실',1e7,55e4,585e3,'ok','보증금 1,000만원, 월세 55만원, 1년'),mk('공유오피스 1인실',1e6,25e4,0,'share','보증금 100만원, 월세 25만원'),mk('우리 아파트 방 한 칸',0,0,0,'apt','돈이 들지 않습니다'),mk('3개월 단기 사무실',2e6,45e4,2e5,'short','보증금 200만원, 월세 45만원')]}),
+'부동산':()=>loop(()=>S.office?`지금 사무실: ${S.office.name}`:'영업소로 쓸 사무실을 찾으시나요?',()=>{const mk=(name,dep,rent,fee,type,d)=>({t:name,d,f:async()=>{if(S.apply){await say('등록 심사 중에는 사무실을 바꿀 수 없습니다.');return}if(S.office&&S.office.type===type){await say('이미 쓰고 있는 사무실입니다.');return}const old=S.office?S.office.dep:0;if(S.cash+old<dep+fee){await say('현금이 모자랍니다.');return}const k=await ask(`${name}\n보증금 ${man(dep)}, 월세 ${won(rent)}, 중개보수와 잡비 ${man(fee)}\n\n계약할까요?`,['계약한다','다시 생각한다'],{ref:['office','mk-rent','office-share','office-sub','news-office']});if(k!==0)return;S.cash+=old-dep;S.office={name,dep,rent,type};spend('setup',fee,name+' 계약 비용');if(S.reg!=null){S.changeDue=S.day+15;await say('사무실을 옮겼습니다. 15일 안에 구청에 변경등록을 해야 합니다.')}else await say('계약했습니다. 등록 신청 때 임대차계약서를 냅니다.');await pass(1)}});
+ return [mk('작은 상가 사무실 (33㎡)',1e7,RENT,Math.round((1e7+RENT*100)*.009/1000)*1000,'ok',`보증금 1,000만원, 월세 ${won(RENT)}, 1년`),mk('공유오피스 1인실',1e6,25e4,0,'share','보증금 100만원, 월세 25만원'),mk('우리 아파트 방 한 칸',0,0,0,'apt','돈이 들지 않습니다'),mk('3개월 단기 사무실',2e6,45e4,2e5,'short','보증금 200만원, 월세 45만원')]}),
 '구청':()=>loop('지역경제과 대부업 담당 창구입니다.',()=>[
  S.reg==null&&!S.apply?{t:'대부업 등록 신청',f:apply}:null,S.apply?{t:'심사 상황 묻기',f:()=>say(`처리 기간은 14일입니다. ${ymd(S.apply.day)} 결과가 나옵니다.`)}:null,
  reportDue()?{t:'반기 보고서 내기',d:reportDue().by+'까지',f:async()=>{const r=reportDue();S.reports[r.k]='제출';log('반기 보고서 제출');await say(`대출잔액 ${won(S.loans.filter(live).reduce((a,l)=>a+l.bal,0))}, 거래자 ${S.loans.filter(live).length}명으로 보고서를 냈습니다.`);await pass(1)}}:null,
@@ -345,7 +418,7 @@ const PLACE={
  S.reg!=null?{t:'광고 정하기',d:S.ad.budget?`매달 ${man(S.ad.budget)}`:'광고 없음',f:async()=>{const k=await ask('매달 광고비를 정하세요. 광고가 많으면 상담 손님이 늘어납니다.',[{t:'하지 않는다',d:'한 달 3명'},{t:'20만원',d:'한 달 6명'},{t:'50만원',d:'한 달 9명'}]);if(k<0)return;const b=[0,2e5,5e5][k];if(b){const t=await ask('광고 문구를 고르세요.',[{t:'상호, 등록번호, 이자율, 경고문구를 모두 넣는다'},{t:'"당일 입금, 누구나 가능"만 크게 쓴다'},{t:'"정부지원 서민대출 안내"라고 쓴다'}],{ref:['ad','ad-fake','risk-idtheft']});if(t<0)return;S.ad.style=['ok','miss','fake'][t]}S.ad.budget=b;log(`광고비 월 ${man(b)}`);await say(b?'다음 달 1일부터 광고비가 나가고 손님이 늘어납니다.':'광고를 멈췄습니다.')}}:null,
  S.reg!=null&&!S.sign?{t:'게시물 걸기',d:'등록증, 이자율, 등록번호',f:async()=>{S.sign=true;log('영업소 게시물 설치');await say('등록증과 이자율, 이자 계산 방법, 연체이자율, 등록번호를 손님이 보는 곳에 걸었습니다.')}}:null,
  S.reg!=null&&!S.rule?{t:'내부기준 만들기',d:'추심·채무조정 기준',f:async()=>{const k=await ask('개인채무자보호법에 따라 채권추심과 채무조정 내부기준을 만듭니다. 사흘이 걸립니다.',['만든다','나중에'],{ref:['inner-rule','workout']});if(k===0){S.rule=true;log('내부기준 마련');await pass(3)}}}:null])},
-'법원':()=>loop('민사신청과 안내 창구입니다.',()=>[{t:'돈을 법으로 받는 방법',f:()=>showItems('법으로 받는 방법',['accel','order','small','small-cost','attach','house-auc'])},{t:'개인회생 안내',f:()=>showItems('개인회생',['rehab','risk-rehab','tax-bad'])},{t:'진행 중인 사건 보기',f:async()=>{const a=S.loans.filter(l=>l.st==='court');await say(a.length?a.map(l=>`${l.name}: ${ymd(l.court.end)} 이후 첫 결산 때 결과`).join('\n'):'진행 중인 사건이 없습니다. 신청은 내 사무실의 연체 관리에서 합니다.')}}])};
+'법원':()=>loop('민사신청과 안내 창구입니다.',()=>[{t:'돈을 법으로 받는 방법',f:()=>showItems('법으로 받는 방법',['accel','order','small','small-cost','garnish','attach','auc-cost','house-auc'])},{t:'개인회생 안내',f:()=>showItems('개인회생',['rehab','risk-rehab','tax-bad'])},{t:'진행 중인 사건 보기',f:async()=>{const a=S.loans.filter(l=>l.st==='court');await say(a.length?a.map(l=>`${l.name}: ${ymd(l.court.end)} 이후 첫 결산 때 결과`).join('\n'):'진행 중인 사건이 없습니다. 신청은 내 사무실의 연체 관리에서 합니다.')}}])};
 async function apply(){const who=await ask('어떤 형태로 등록하시겠어요?',[{t:'개인',d:'순자산 1억원 이상'},{t:'법인',d:'자기자본 3억원 이상'}],{ref:['who-choose','cap-person','cap-corp']});if(who<0)return;if(who===1){await say('법인은 자기자본 3억원과 설립등기, 협회 가입이 필요합니다. 이 게임은 개인 등록으로 진행합니다.');return}
  const miss=[];if(!S.edu||S.edu.done>S.day)miss.push('교육 이수증');else if(S.edu.done+183<S.day)miss.push('6개월 안의 교육 이수증 (기한 지남)');if(!S.office)miss.push('사무실 임대차계약서');if(!S.bond)miss.push('보증금 또는 공제 증서');if(worth()-R.fees.registrationMax<MIN)miss.push(`순자산 1억원 증명 (수수료를 빼면 ${won(worth()-R.fees.registrationMax)})`);
  if(miss.length){await say('담당자: "아직 부족한 서류가 있습니다."\n\n'+miss.map(x=>'· '+x).join('\n')+(worth()-R.fees.registrationMax<MIN?'\n\n준비하면서 쓴 교육비와 공제료, 중개보수만큼 1억원에서 줄었습니다. 은행에서 내 돈을 더 넣으세요.':''));return}
@@ -363,12 +436,23 @@ async function talk(n){const q={up:'down',down:'up',left:'right',right:'left'};n
  const k=await ask('수상한 사람: "등록증 사본만 빌려줘. 이름만 쓰는 거야. 300만원 줄게."',['거절한다','빌려준다'],{ref:['lend-name','stop-table'],cancel:false});if(k===1){S.cash+=3e6;S.lent=true;log('명의대여로 300만원 받음');await say('현금 300만원을 받았습니다. 마음이 편하지 않습니다.')}else await say('수상한 사람: "생각 바뀌면 말해."')}
 
 // ── 결과
+const late30=()=>{const a=S.loans.filter(live),t=a.reduce((x,l)=>x+l.bal,0);return t?a.filter(l=>l.st!=='ok'&&l.st!=='rehab'&&l.miss>=2).reduce((x,l)=>x+l.bal,0)/t:0};
 function result(){const nw=worth(),yrs=Math.max(1/12,S.day/365),gain=nw+S.taken-S.invested,dep=S.invested*((1+MK.deposit.bank12m/100)**yrs-1),n=S.loans.length,lost=S.loans.reduce((a,l)=>a+(l.lost||0),0),lent=S.loans.reduce((a,l)=>a+l.prin,0);
- const avg=lent?S.loans.reduce((a,l)=>a+l.prin*l.rate,0)/lent:0;return [['기간',`${ymd(0)} ~ ${ymd()}`],['넣은 돈',won(S.invested)],['지금 순자산',won(nw)],['생활비로 꺼낸 돈',won(S.taken)],['번 돈 (세후)',won(gain)],['연 수익률',pct(gain/S.invested/yrs)],[`같은 돈을 정기예금에 넣었다면 (세전 ${MK.deposit.bank12m}%)`,won(dep)],['빌려준 건수와 금액',`${n}건, ${man(lent)}`],['평균 대출금리','연 '+avg.toFixed(1)+'%'],['받은 이자·수수료',won(sum('int')+sum('fee'))],['떼인 돈',`${won(lost)} (${lent?pct(lost/lent):'0%'})`],['준비비·월세·광고비',won(sum('setup')+sum('rent')+sum('ad'))],['세금',won(sum('tax'))],['과태료와 이자 반환',won(sum('fine')+sum('refund'))],['위반',S.viol.length+'건']]}
+ const avg=lent?S.loans.reduce((a,l)=>a+l.prin*l.rate,0)/lent:0;return [['기간',`${ymd(0)} ~ ${ymd()}`],['넣은 돈',won(S.invested)],['지금 순자산',won(nw)],['생활비로 꺼낸 돈',won(S.taken)],['번 돈 (세후)',won(gain)],['연 수익률',pct(gain/S.invested/yrs)],[`같은 돈을 정기예금에 넣었다면 (세전 ${MK.deposit.bank12m}%)`,won(dep)],['빌려준 건수와 금액',`${n}건, ${man(lent)}`],['평균 대출금리','연 '+avg.toFixed(1)+'%'],['30일 넘게 밀린 대출 비중',`${pct(late30())} (대형 대부업체 평균 ${RL.late30}%)`],['받은 이자·수수료',won(sum('int')+sum('fee'))],['떼인 돈',`${won(lost)} (${lent?pct(lost/lent):'0%'})`],['준비비·월세·광고비',won(sum('setup')+sum('rent')+sum('ad'))],['세금',won(sum('tax'))],['과태료와 이자 반환',won(sum('fine')+sum('refund'))],['위반',S.viol.length+'건']]}
 const recText=title=>[`골목 대부 창업기 기록: ${title}`,...result().map(r=>r.join(': ')),'',`금리 기준: ${MK.source} ${MK.disclosed}, ${MK.checked} 조회. 대부업 평균 ${MK.lender.avg}% (${MK.lender.source})`,'',...S.viol.map(v=>`위반 ${ymd(v.d)} ${v.t}`),'','결정 기록',...S.log.map(x=>`${ymd(x.d)} ${x.t}`)].join('\n');
 const report=title=>panel('성적표',b=>{b.append(el('h2',{textContent:title}));if(S.over)b.append(el('p',{textContent:S.over.text}));result().forEach(r=>b.append(row(...r)));const c=el('button',{className:'btn',textContent:'기록 복사하기'}),t=el('textarea',{readOnly:true,value:recText(title),id:'rec'});t.setAttribute('aria-label','플레이 기록');c.onclick=async()=>{try{await navigator.clipboard.writeText(t.value);c.textContent='복사했습니다'}catch(e){t.select();c.textContent='글을 선택했습니다. 복사하세요'}};b.append(c,el('p',{},el('small',{textContent:'이 기록을 붙여 주면 DB와 함께 장기 계획서를 쓰는 자료로 쓸 수 있습니다.'})),t)});
 async function ending(){if(hooks.ask)return;await say(`${S.over.title}\n\n${S.over.text}`);await report(S.over.title);await title()}
-const ASSUME='사실을 따른 것\n자본 요건, 이자 상한, 서류 기준, 과태료와 영업정지, 추심 규제, 법원 비용, 세율, 신고 기한은 DB에 있는 법령과 안내를 따릅니다. 신용점수별 금리는 금융감독원 금융상품한눈에의 2026년 12월 공시분을 회사별로 단순 평균한 값입니다.\n\n게임이 가정한 것\n손님의 수와 소득, 연체가 생길 확률, 저축은행 승인 확률, 채무자의 반응, 점검이 나올 확률, 월세와 중개보수, 통신비 월 5만원, 경매 예납금 300만원과 걸리는 기간, 개인회생 때 받는 돈, 차입금리 연 12%, 소득세 기본공제 150만원은 게임 진행을 위한 가정입니다. 실제 창업 계획에는 직접 확인한 값을 쓰세요.\n\n실제와 다르게 줄인 것\n형사처벌은 영업정지나 등록취소로 바꿔 보여 줍니다. 교육세 중간예납과 부가 신고는 넣지 않았습니다.';
+const ASSUME=`법령 그대로 적용한 것
+자본 요건, 이자 상한, 소득서류 기준, 위반별 과태료와 영업정지 단계, 추심 횟수와 시간, 기한이익 상실 통지, 채무조정, 경매 전 통지, 급여 압류 한도, 법원 비용, 소득세율, 신고 기한입니다. 2027년 1월 1일에 확인한 현행 조문과 별표를 따릅니다.
+
+통계를 반영한 것
+금융상품한눈에의 신용점수별 금리, 대부업 금리와 연체율, 손님의 신용점수와 대출 목적, 대출 금액, 저신용자의 소득 분포, 점검을 받는 비율, 소액사건 처리 기간, 개인회생 변제율, 아파트 낙찰률과 낙찰가율, 소규모 상가 임대료입니다. 연체가 생길 확률은 업계 연체율과 대손비용에 가깝게 나오도록 맞췄습니다. 대부분 대형업체나 전국 평균이라 1인 업체의 실제와 다를 수 있습니다.
+
+근거를 찾지 못해 가정한 것
+한 달 상담 손님 수와 광고 효과, 저축은행 승인 확률, 손님의 기존 빚, 전화했을 때 갚을 확률, 지급명령 이의 비율 25%, 위반이 적발될 확률, 보증금 1,000만원, 공유오피스와 단기 사무실 비용, 통신비 월 5만원, 차입금리 연 12%입니다. 경매 비용 계산도 법원에서 확인이 필요합니다. 계획서에는 직접 확인한 값을 쓰세요.
+
+줄이거나 뺀 것
+형사처벌은 안내만 하고 행정처분으로 진행합니다. 교육세 중간예납, 국민연금과 건강보험료, 세무 대리 비용, 신용조회 비용은 넣지 않았습니다.`;
 async function menu(){await loop(()=>`${ymd()}\n${next().t}`,()=>[{t:'장부',f:ledger},{t:'DB 찾기',f:dbPanel},{t:'중간 성적표',f:()=>report('중간 점검')},{t:'도움말',f:()=>panel('도움말',b=>{b.append(el('h2',{textContent:'하는 법'}),el('p',{textContent:'마을을 걸어 건물 문으로 들어가면 일을 할 수 있습니다. 느낌표가 떠 있는 곳이 다음에 갈 곳입니다. 등록을 마치면 오른쪽 아래 상담 골목을 걸어 손님을 만납니다.\n매달 1일에 이자가 들어오고 월세가 나갑니다. 3년 뒤 등록을 갱신하면 성공입니다.\n결정할 때마다 "근거 보기"로 DB를 확인할 수 있습니다. 진행은 자동으로 저장됩니다.'}),el('h2',{textContent:'사실과 가정'}),el('p',{textContent:ASSUME}))})},{t:mute?'소리 켜기':'소리 끄기',f:async()=>{mute=!mute;try{localStorage.setItem(SOUND,mute?'1':'0')}catch(e){}}},{t:'처음 화면으로',d:'저장하고 나갑니다',f:async()=>{save();S.quit=true;return true}}])}
 const openMenu=()=>run(menu).then(()=>{if(S&&S.quit){delete S.quit;save();title()}});
 async function title(){busy=true;scene=null;S=null;hud();let old=null;try{old=JSON.parse(localStorage.getItem(KEY));if(!old||old.v!==1||old.over)old=null}catch(e){}
