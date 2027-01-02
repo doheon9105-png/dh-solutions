@@ -30,6 +30,8 @@ public class DHSolutions {
             boolean installed = Files.exists(home.resolve("app").resolve("installed"));
             data = installed ? Path.of(System.getenv("LOCALAPPDATA"), "DH솔루션즈") : home;
             boolean window = !List.of(args).contains("--no-window");
+            int retry = Integer.parseInt(System.getenv().getOrDefault("DH_RETRY", "0"));
+            if (retry > 0) Thread.sleep(1000); // 앞 프로세스가 끝나 포트를 놓을 때까지 기다린다
             HttpServer server = null;
             for (int p = FIRST_PORT; p < FIRST_PORT + PORT_TRIES && server == null; p++) {
                 try {
@@ -37,6 +39,11 @@ public class DHSolutions {
                     port = p;
                 } catch (BindException e) {
                     if (isOurs(p)) { if (window) openWindow(p); return; }
+                } catch (SocketException e) { // 윈도우에서 가끔 나는 "Bad address: listen". 다시 켜면 열린다
+                    if (retry >= 3) throw e;
+                    System.err.println("port " + p + ": " + e);
+                    relaunch(args, retry + 1);
+                    return;
                 }
             }
             if (server == null) throw new IOException("사용할 수 있는 포트가 없습니다.");
@@ -61,6 +68,16 @@ public class DHSolutions {
             catch (Throwable ignored) {}
             System.exit(1);
         }
+    }
+
+    /** 같은 프로세스에서는 실패한 소켓이 포트를 계속 쥐고 있어 새 프로세스로 다시 켠다. 포트가 바뀌면 게임 저장이 안 보이므로 다음 포트로 넘어가지 않는다. */
+    static void relaunch(String[] args, int retry) throws IOException {
+        Path bin = Path.of(System.getProperty("java.home"), "bin"), javaw = bin.resolve("javaw.exe");
+        List<String> c = new ArrayList<>(List.of((Files.exists(javaw) ? javaw : bin.resolve("java")).toString(), "-Xmx512m", "-cp", System.getProperty("java.class.path"), "DHSolutions"));
+        c.addAll(List.of(args));
+        ProcessBuilder b = new ProcessBuilder(c).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        b.environment().put("DH_RETRY", String.valueOf(retry));
+        b.start();
     }
 
     static Path rosterSource(Path conf) throws IOException {
